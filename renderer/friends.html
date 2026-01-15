@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Friends</title>
+  <!-- Reuse the same styling as the Scores window -->
+  <link rel="stylesheet" href="./scores.css" />
+</head>
+<body>
+  <div class="topbar" id="topbar">
+    <div class="title">Friends</div>
+    <div class="winBtns" aria-label="window controls">
+      <button class="dot red" title="Close" id="btnClose"></button>
+      <button class="dot yellow" title="Minimize" id="btnMin"></button>
+      <button class="dot green" title="Maximize" id="btnMax"></button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="headerRow">
+        <div>
+          <div class="h1">Usernames</div>
+          <div class="sub"></div>
+        </div>
+        <div class="rightBtns">
+          <button class="btn" id="addBtn">Add Friends</button>
+          <button class="btn" id="loadBtn">Load File</button>
+          <button class="btn ghost" id="clearBtn">Clear</button>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="chartPane chartOnly">
+          <div class="chartHead">
+            <div>Chart</div>
+            <div class="meta" id="meta">0 users</div>
+          </div>
+          <canvas id="chart" width="860" height="560"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./friends.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proxy</title>
+  <link rel="stylesheet" href="proxy.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="title">Proxy</div>
+    <div class="winBtns">
+      <button class="dot red" id="btnClose" title="Close"></button>
+      <button class="dot yellow" id="btnMinimize" title="Minimize"></button>
+      <button class="dot green" id="btnMaximize" title="Fullscreen"></button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="headerRow">
+        <div class="headText">
+          <div class="h1">Proxy Manager</div>
+        </div>
+        <div class="actions">
+          <button class="btn ghost" id="btnLoad">Load File</button>
+          <button class="btn ghost" id="btnClear">Clear All</button>
+          <button class="btn primary" id="btnSave">Save</button>
+        </div>
+      </div>
+
+      <div class="pane">
+        <div id="proxy-list" class="paneBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="proxy.js"></script>
+</body>
+</html>

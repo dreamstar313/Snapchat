@@ -1,0 +1,47 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+/**
+ * Expose a minimal, safe API to the renderer.
+ * Everything is in-memory unless main.js explicitly persists it.
+ */
+contextBridge.exposeInMainWorld('snapify', {
+  // Window chrome
+  windowControl: (action) => ipcRenderer.send('snapify:window-control', action),
+  resizeMain: () => ipcRenderer.send('snapify:resize-main'),
+
+  // Session count (1–10)
+  setSessionCount: (count) => ipcRenderer.invoke('snapify:set-session-count', count),
+  getSessionCount: () => ipcRenderer.invoke('snapify:get-session-count'),
+
+  // App / session helpers
+  getUserAgent: () => ipcRenderer.invoke('snapify:getUserAgent'),
+  clearSession: (partition) => ipcRenderer.invoke('snapify:clearSession', partition),
+  setupSession: (partition) => ipcRenderer.invoke('snapify:setupSession', partition),
+  getWebviewPreload: () => ipcRenderer.invoke('snapify:getWebviewPreload'),
+  clearCache: (partition) => ipcRenderer.invoke('snapify:clear-cache', partition),
+  clearStorage: (partition) => ipcRenderer.invoke('snapify:clear-storage', partition),
+
+  // Proxy window
+  openProxyWindow: (n) => ipcRenderer.invoke('snapify:open-proxy', n),
+  getProxyConfigs: () => ipcRenderer.invoke('snapify:get-proxy-configs'),
+  setProxyConfigs: (configs) => ipcRenderer.invoke('snapify:set-proxy-configs', configs),
+  pickProxyFile: () => ipcRenderer.invoke('snapify:pick-proxy-file'),
+  applyProxiesToActiveTiles: () => ipcRenderer.invoke('snapify:apply-proxies-to-active-tiles'),
+  proxyWindowAction: (action) => ipcRenderer.invoke('snapify:proxy-window-action', action),
+
+  // Delay window
+  openDelayWindow: () => ipcRenderer.invoke('snapify:open-delay'),
+  getDelayMs: () => ipcRenderer.invoke('snapify:get-delay'),
+  setDelayMs: (ms) => ipcRenderer.invoke('snapify:set-delay', ms),
+  delayWindowAction: (action) => ipcRenderer.invoke('snapify:delay-window-action', action),
+
+  // Scores window
+  openScoresWindow: () => ipcRenderer.invoke('snapify:open-scores'),
+  pickUserFile: () => ipcRenderer.invoke('snapify:pick-user-file'),
+  scoresWindowAction: (action) => ipcRenderer.invoke('snapify:scores-window-action', action),
+
+  // Friends window (separate from Scores)
+  openFriendsWindow: () => ipcRenderer.invoke('snapify:open-friends'),
+  friendsWindowAction: (action) => ipcRenderer.invoke('snapify:friends-window-action', action),
+  friendsAdd: (usernames) => ipcRenderer.invoke('snapify:friends-add', usernames),
+});
