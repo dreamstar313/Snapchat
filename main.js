@@ -87,21 +87,41 @@ const BROWSER_SPOOF_SCRIPT = `
 (function() {
   'use strict';
   const CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-  
-  Object.defineProperty(navigator, 'userAgent', { get: () => CHROME_UA, configurable: false });
-  Object.defineProperty(navigator, 'appVersion', { get: () => "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", configurable: false });
-  Object.defineProperty(navigator, 'platform', { get: () => "Win32", configurable: false });
-  Object.defineProperty(navigator, 'vendor', { get: () => "Google Inc.", configurable: false });
-  Object.defineProperty(navigator, 'productSub', { get: () => "20030107", configurable: false });
-  Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: false });
-  Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0, configurable: false });
-  Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'], configurable: false });
-  
+
+  // Helper function to safely define properties
+  function safeDefineProperty(obj, prop, descriptor) {
+    try {
+      if (descriptor.configurable === false && Object.getOwnPropertyDescriptor(obj, prop)?.configurable === false) {
+        // Property is already non-configurable, try to redefine with configurable: true first
+        Object.defineProperty(obj, prop, { ...descriptor, configurable: true });
+        Object.defineProperty(obj, prop, descriptor);
+      } else {
+        Object.defineProperty(obj, prop, descriptor);
+      }
+    } catch (e) {
+      // If defineProperty fails, try direct assignment
+      try {
+        obj[prop] = descriptor.get ? descriptor.get() : descriptor.value;
+      } catch (e2) {
+        // Silently fail if both methods fail
+      }
+    }
+  }
+
+  safeDefineProperty(navigator, 'userAgent', { get: () => CHROME_UA, configurable: true });
+  safeDefineProperty(navigator, 'appVersion', { get: () => "5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", configurable: true });
+  safeDefineProperty(navigator, 'platform', { get: () => "Win32", configurable: true });
+  safeDefineProperty(navigator, 'vendor', { get: () => "Google Inc.", configurable: true });
+  safeDefineProperty(navigator, 'productSub', { get: () => "20030107", configurable: true });
+  safeDefineProperty(navigator, 'webdriver', { get: () => false, configurable: true });
+  safeDefineProperty(navigator, 'maxTouchPoints', { get: () => 0, configurable: true });
+  safeDefineProperty(navigator, 'languages', { get: () => ['en-US', 'en'], configurable: true });
+
   if (!window.chrome) {
     window.chrome = { runtime: {}, loadTimes: function() {}, csi: function() {}, app: {} };
   }
-  
-  Object.defineProperty(navigator, 'plugins', {
+
+  safeDefineProperty(navigator, 'plugins', {
     get: () => {
       const plugins = [
         { name: 'Chrome PDF Plugin', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
@@ -113,13 +133,14 @@ const BROWSER_SPOOF_SCRIPT = `
       plugins.refresh = () => {};
       return plugins;
     },
-    configurable: false
+    configurable: true
   });
-  
-  delete window.process;
-  delete window.require;
-  delete window.module;
-  delete window.exports;
+
+  // Clean up Electron/Node.js references
+  try { delete window.process; } catch (e) {}
+  try { delete window.require; } catch (e) {}
+  try { delete window.module; } catch (e) {}
+  try { delete window.exports; } catch (e) {}
 })();
 `;
 
