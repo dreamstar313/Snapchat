@@ -1,3 +1,7 @@
+Hi I am Petro.
+This is my telegam address @petrob22
+Please contact me.
+
 # Snapify Multiview (Fresh Electron App)
 
 ## What this is
