@@ -5,8 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Friends</title>
-  <!-- Reuse the same styling as the Scores window -->
-  <link rel="stylesheet" href="./scores.css" />
+  <link rel="stylesheet" href="./friends.css" />
 </head>
 <body>
   <div class="topbar" id="topbar">
@@ -22,10 +21,16 @@
     <div class="card">
       <div class="headerRow">
         <div>
-          <div class="h1">Usernames</div>
-          <div class="sub"></div>
+          <div class="h1">Friends List</div>
+          <div class="sub">Load up to 15 usernames to add as friends</div>
         </div>
         <div class="rightBtns">
+          <div class="delayControl">
+            <label for="delaySlider" class="delayLabel">Delay:</label>
+            <input type="range" id="delaySlider" min="0" max="15" value="0" step="1" />
+            <span class="delayValue" id="delayValue">0</span>
+            <span class="delayUnit">ms</span>
+          </div>
           <button class="btn" id="addBtn">Add Friends</button>
           <button class="btn" id="loadBtn">Load File</button>
           <button class="btn ghost" id="clearBtn">Clear</button>
@@ -38,7 +43,7 @@
             <div>Chart</div>
             <div class="meta" id="meta">0 users</div>
           </div>
-          <canvas id="chart" width="860" height="560"></canvas>
+          <canvas id="chart"></canvas>
         </div>
       </div>
     </div>

@@ -44,4 +44,23 @@ contextBridge.exposeInMainWorld('snapify', {
   openFriendsWindow: () => ipcRenderer.invoke('snapify:open-friends'),
   friendsWindowAction: (action) => ipcRenderer.invoke('snapify:friends-window-action', action),
   friendsAdd: (usernames) => ipcRenderer.invoke('snapify:friends-add', usernames),
+  getAddFriendScript: () => ipcRenderer.invoke('snapify:getAddFriendScript'),
+  autoAddFriend: (webviewId, username, delayMs) => ipcRenderer.invoke('snapify:auto-add-friend', webviewId, username, delayMs),
+  getWebviews: () => ipcRenderer.invoke('snapify:get-webviews'),
+  onWebviewList: (callback) => {
+    ipcRenderer.on('snapify:webview-list', (event, webviews) => callback(webviews));
+  },
+  onExecuteAddFriend: (callback) => {
+    ipcRenderer.on('snapify:execute-add-friend', (event, webviewId, username, delayMs) => callback(webviewId, username, delayMs));
+  },
+  requestAddFriends: (usernames, delayMs) => ipcRenderer.send('snapify:request-add-friends', usernames, delayMs),
+  onAddFriendsRequest: (callback) => {
+    ipcRenderer.on('snapify:add-friends-request', (event, usernames, delayMs) => callback(usernames, delayMs));
+  },
+  onAddFriendProgress: (callback) => {
+    ipcRenderer.on('snapify:add-friend-progress', (event, data) => callback(data));
+  },
+  sendAddFriendProgress: (data) => {
+    ipcRenderer.send('snapify:add-friend-progress', data);
+  },
 });

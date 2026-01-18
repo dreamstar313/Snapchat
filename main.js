@@ -173,6 +173,11 @@ ipcMain.handle("snapify:getWebviewPreload", async () => {
   return BROWSER_SPOOF_SCRIPT;
 });
 
+// Get the auto-add friend script
+ipcMain.handle("snapify:getAddFriendScript", async () => {
+  return AUTO_ADD_FRIEND_SCRIPT;
+});
+
 
 // Window controls (custom title bar buttons)
 ipcMain.on("snapify:window-control", (event, action) => {
@@ -428,6 +433,483 @@ ipcMain.handle("snapify:friends-add", async (_event, usernames) => {
     return true;
   } catch (_e) {
     return false;
+  }
+});
+
+// Auto-add friend script to inject into webview
+const AUTO_ADD_FRIEND_SCRIPT = `
+(async function(username, delayMs) {
+  'use strict';
+  
+  const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  
+  try {
+    // Step 1: Find and click the button to show search user (View friend requests button)
+    // Try multiple selector strategies
+    let searchButton = document.querySelector('button[title="View friend requests"]');
+    if (!searchButton) {
+      // Try with classes
+      searchButton = document.querySelector('button.kwuI_.eKaL7.Bnaur.zUzvu[title="View friend requests"]');
+    }
+    if (!searchButton) {
+      // Try just finding button with the classes
+      const buttons = document.querySelectorAll('button.kwuI_');
+      for (const btn of buttons) {
+        if (btn.title === 'View friend requests' || btn.getAttribute('title') === 'View friend requests') {
+          searchButton = btn;
+          break;
+        }
+      }
+    }
+    if (!searchButton) {
+      return { success: false, error: 'Search button not found' };
+    }
+    
+    searchButton.click();
+    await delay(500 + delayMs);
+    
+    // Step 2: Wait for add friend modal to appear
+    let modal = null;
+    for (let i = 0; i < 20; i++) {
+      modal = document.querySelector('div.JB8Z3');
+      if (modal && modal.offsetParent !== null) break;
+      await delay(100);
+    }
+    
+    if (!modal || modal.offsetParent === null) {
+      return { success: false, error: 'Add friend modal not found' };
+    }
+    
+    // Step 3: Find search input and enter username
+    const searchInput = modal.querySelector('input.dmsdi[type="text"][role="searchbox"]');
+    if (!searchInput) {
+      return { success: false, error: 'Search input not found' };
+    }
+    
+    // Helper function to set value and trigger React's onChange
+    const setReactInputValue = (element, value) => {
+      // Get the native input value setter
+      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      
+      // Set the value using the native setter (triggers React's onChange)
+      nativeInputValueSetter.call(element, value);
+      
+      // Create and dispatch input event with proper properties for React
+      const inputEvent = new Event('input', { bubbles: true, cancelable: true });
+      
+      // Add properties that React might check
+      Object.defineProperty(inputEvent, 'target', {
+        value: element,
+        enumerable: true
+      });
+      
+      element.dispatchEvent(inputEvent);
+    };
+    
+    // Helper function to simulate realistic keyboard input
+    const simulateKeyInput = (element, char) => {
+      const key = char;
+      const keyCode = char.charCodeAt(0);
+      const which = keyCode;
+      
+      // Create keyboard events with proper properties
+      const keyCodeStr = key.length === 1 ? 'Key' + key.toUpperCase() : key;
+      
+      // Get current value
+      const currentValue = element.value || '';
+      const newValue = currentValue + char;
+      
+      // Set value using React-compatible method
+      setReactInputValue(element, newValue);
+      
+      // Also dispatch keyboard events for completeness
+      const keydownEvent = new KeyboardEvent('keydown', {
+        key: key,
+        code: keyCodeStr,
+        keyCode: keyCode,
+        which: which,
+        bubbles: true,
+        cancelable: true
+      });
+      
+      const keypressEvent = new KeyboardEvent('keypress', {
+        key: key,
+        code: keyCodeStr,
+        keyCode: keyCode,
+        which: which,
+        bubbles: true,
+        cancelable: true
+      });
+      
+      const keyupEvent = new KeyboardEvent('keyup', {
+        key: key,
+        code: keyCodeStr,
+        keyCode: keyCode,
+        which: which,
+        bubbles: true,
+        cancelable: true
+      });
+      
+      // Dispatch keyboard events
+      element.dispatchEvent(keydownEvent);
+      element.dispatchEvent(keypressEvent);
+      element.dispatchEvent(keyupEvent);
+    };
+    
+    // Clear the input field first
+    searchInput.focus();
+    searchInput.click(); // Ensure input is active
+    await delay(150);
+    
+    // Verify input is focused
+    if (document.activeElement !== searchInput) {
+      searchInput.focus();
+      await delay(100);
+    }
+    
+    // Clear using React-compatible method
+    setReactInputValue(searchInput, '');
+    await delay(200);
+    
+    // Ensure input stays focused
+    if (document.activeElement !== searchInput) {
+      searchInput.focus();
+    }
+    
+    // Try multiple approaches to ensure React recognizes the input
+    
+    // Approach 1: Type character by character (more natural)
+    for (const char of username) {
+      simulateKeyInput(searchInput, char);
+      await delay(80 + Math.random() * 40); // Variable delay to simulate human typing
+    }
+    
+    // Wait a bit for debouncing
+    await delay(300);
+    
+    // Approach 2: Set the full value at once and trigger events (fallback)
+    // This ensures React gets the final value even if character-by-character didn't work
+    setReactInputValue(searchInput, username);
+    
+    // Trigger change event
+    const changeEvent = new Event('change', { bubbles: true, cancelable: true });
+    Object.defineProperty(changeEvent, 'target', {
+      value: searchInput,
+      enumerable: true
+    });
+    searchInput.dispatchEvent(changeEvent);
+    
+    // Also trigger input event again with full value
+    const finalInputEvent = new Event('input', { bubbles: true, cancelable: true });
+    Object.defineProperty(finalInputEvent, 'target', {
+      value: searchInput,
+      enumerable: true
+    });
+    Object.defineProperty(finalInputEvent, 'data', {
+      value: username,
+      enumerable: true
+    });
+    searchInput.dispatchEvent(finalInputEvent);
+    
+    // Approach 3: Try to trigger React's onChange directly via React fiber
+    try {
+      const reactKey = Object.keys(searchInput).find(key => 
+        key.startsWith('__reactFiber') || 
+        key.startsWith('__reactInternalInstance') ||
+        key.startsWith('__reactContainer')
+      );
+      if (reactKey) {
+        const reactFiber = searchInput[reactKey];
+        // Try to find onChange handler in various React versions
+        let onChangeHandler = null;
+        
+        if (reactFiber && reactFiber.memoizedProps && reactFiber.memoizedProps.onChange) {
+          onChangeHandler = reactFiber.memoizedProps.onChange;
+        } else if (reactFiber && reactFiber.return && reactFiber.return.memoizedProps && reactFiber.return.memoizedProps.onChange) {
+          onChangeHandler = reactFiber.return.memoizedProps.onChange;
+        } else if (reactFiber && reactFiber.stateNode && reactFiber.stateNode.props && reactFiber.stateNode.props.onChange) {
+          onChangeHandler = reactFiber.stateNode.props.onChange;
+        }
+        
+        if (onChangeHandler) {
+          const syntheticEvent = {
+            target: searchInput,
+            currentTarget: searchInput,
+            bubbles: true,
+            cancelable: true,
+            defaultPrevented: false,
+            eventPhase: 3,
+            isTrusted: false,
+            nativeEvent: finalInputEvent,
+            preventDefault: () => {},
+            stopPropagation: () => {},
+            type: 'change',
+            persist: () => {}
+          };
+          onChangeHandler(syntheticEvent);
+        }
+      }
+    } catch (e) {
+      // React fiber access failed, continue with normal events
+    }
+    
+    // Wait for search to complete (React might debounce)
+    await delay(800);
+    
+    // Step 4: Find friend list and wait for it to appear
+    let friendList = null;
+    for (let i = 0; i < 30; i++) {
+      friendList = modal.querySelector('div.ReactVirtualized__Grid.ReactVirtualized__List.buksD[role="list"]');
+      if (friendList) break;
+      await delay(100);
+    }
+    
+    if (!friendList) {
+      return { success: false, error: 'Friend list not found' };
+    }
+    
+    // Step 5: Wait for friend items to appear and find matching user by nickname and username
+    let targetFriendItem = null;
+    let foundUsers = [];
+    
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const friendItems = friendList.querySelectorAll('div.H8CAi');
+      
+      // Extract nickname and username from each friend item
+      for (const item of friendItems) {
+        const itemText = item.textContent || '';
+        
+        // Method 1: Look for username in the specific span element
+        // Username is in: <span class="iQDcn nonIntl">harry95</span>
+        const usernameSpans = item.querySelectorAll('span.iQDcn.nonIntl, span.iQDcn');
+        let foundUsername = '';
+        let nickname = '';
+        
+        for (const span of usernameSpans) {
+          const spanText = span.textContent?.trim() || '';
+          // Check for EXACT match (case-insensitive) - this prevents matching "harry9544" when searching "harry95"
+          if (spanText.toLowerCase() === username.toLowerCase()) {
+            foundUsername = spanText; // Use actual text from DOM
+            break;
+          }
+        }
+        
+        // Only proceed if we found an exact username match
+        if (!foundUsername) {
+          continue; // Skip this item - no exact username match
+        }
+        
+        // Method 2: Extract nickname - usually appears before username in the DOM
+        // Look for text elements that come before the username span
+        if (usernameSpans.length > 0) {
+          const usernameSpan = Array.from(usernameSpans).find(span => 
+            span.textContent?.trim().toLowerCase() === username.toLowerCase()
+          );
+          
+          if (usernameSpan) {
+            // Try to find nickname in parent or sibling elements
+            let parent = usernameSpan.parentElement;
+            let attempts = 0;
+            
+            while (parent && attempts < 5) {
+              // Look for nickname - usually in a different element structure
+              // Try to find all text nodes in parent and identify which is nickname
+              const allChildren = Array.from(parent.children);
+              const usernameIndex = allChildren.indexOf(usernameSpan);
+              
+              // Nickname is usually before username in the DOM order
+              if (usernameIndex > 0) {
+                for (let i = usernameIndex - 1; i >= 0; i--) {
+                  const sibling = allChildren[i];
+                  const siblingText = sibling.textContent?.trim() || '';
+                  // Nickname is usually longer and different from username
+                  if (siblingText && 
+                      siblingText.toLowerCase() !== username.toLowerCase() &&
+                      siblingText.length > 0 &&
+                      siblingText.length < 100) {
+                    nickname = siblingText;
+                    break;
+                  }
+                }
+              }
+              
+              if (nickname) break;
+              
+              // Try parsing from parent text content
+              const parentText = parent.textContent || '';
+              const parts = parentText.split(foundUsername);
+              if (parts[0]) {
+                const beforeText = parts[0].trim();
+                // Get the last meaningful text before username
+                const lines = beforeText.split(/\\n|\\r/).filter(l => l.trim());
+                if (lines.length > 0) {
+                  nickname = lines[lines.length - 1].trim();
+                } else {
+                  const words = beforeText.split(/\\s+/).filter(w => w.trim());
+                  if (words.length > 0) {
+                    nickname = words[words.length - 1].trim();
+                  }
+                }
+                if (nickname && nickname.toLowerCase() !== username.toLowerCase()) {
+                  break;
+                }
+              }
+              
+              parent = parent.parentElement;
+              attempts++;
+            }
+          }
+        }
+        
+        // Fallback: if no nickname found, use username as nickname
+        if (!nickname) {
+          nickname = foundUsername;
+        }
+        
+        // Store user info - only if we have an exact username match
+        if (foundUsername && foundUsername.toLowerCase() === username.toLowerCase()) {
+          foundUsers.push({
+            item: item,
+            nickname: nickname,
+            username: foundUsername,
+            fullText: itemText
+          });
+        }
+      }
+      
+      if (foundUsers.length > 0) break;
+      await delay(150);
+    }
+    
+    // Step 6: Find the correct user
+    // Priority: Exact username match first, then prefer nickname match if multiple exact username matches
+    let correctUser = null;
+    
+    // First, find all users with exact username match
+    const exactUsernameMatches = foundUsers.filter(u => 
+      u.username.toLowerCase() === username.toLowerCase()
+    );
+    
+    if (exactUsernameMatches.length === 0) {
+      // No exact username match - check if any users were found at all
+      if (foundUsers.length === 0) {
+        return { success: false, status: 'not_found', error: 'User "' + username + '" not found in search results' };
+      } else {
+        // Found users but none with exact username match
+        const foundUsernames = foundUsers.map(u => u.username).join(', ');
+        return { success: false, status: 'not_found', error: 'User "' + username + '" not found. Found usernames: ' + foundUsernames };
+      }
+    }
+    
+    // If only one exact username match, use it
+    if (exactUsernameMatches.length === 1) {
+      correctUser = exactUsernameMatches[0];
+    } else {
+      // Multiple exact username matches - prefer the one where nickname also matches
+      const nicknameMatch = exactUsernameMatches.find(u => 
+        u.nickname.toLowerCase() === username.toLowerCase()
+      );
+      
+      if (nicknameMatch) {
+        correctUser = nicknameMatch;
+      } else {
+        // No nickname match, just use the first exact username match
+        correctUser = exactUsernameMatches[0];
+      }
+    }
+    
+    targetFriendItem = correctUser.item;
+    
+    // Step 7: Check if user is already added
+    const addButtonContainer = targetFriendItem.querySelector('div.sGsBQ');
+    if (!addButtonContainer) {
+      return { success: false, status: 'error', error: 'Add button container not found' };
+    }
+    
+    const addButton = addButtonContainer.querySelector('button.F7jpS.eKaL7.Bnaur.zUzvu');
+    if (!addButton) {
+      return { success: false, status: 'error', error: 'Add button not found' };
+    }
+    
+    // Check if button indicates user is already added
+    const buttonText = addButton.textContent?.trim() || '';
+    const isDisabled = addButton.disabled || addButton.getAttribute('disabled') !== null;
+    const buttonAriaLabel = addButton.getAttribute('aria-label') || '';
+    const isAdded = buttonText.toLowerCase().includes('added') || 
+                    buttonText.toLowerCase().includes('✓') ||
+                    buttonAriaLabel.toLowerCase().includes('added') ||
+                    isDisabled;
+    
+    if (isAdded) {
+      return { 
+        success: true, 
+        status: 'already_added', 
+        username: correctUser.username,
+        nickname: correctUser.nickname
+      };
+    }
+    
+    // Step 8: Click the add button
+    addButton.click();
+    await delay(300 + delayMs);
+    
+    return { 
+      success: true, 
+      status: 'success', 
+      username: correctUser.username,
+      nickname: correctUser.nickname
+    };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+})
+`;
+
+// Execute add friend script in a specific webview
+ipcMain.handle("snapify:auto-add-friend", async (event, webviewId, username, delayMs) => {
+  try {
+    // Send message to renderer to execute script in webview
+    // The renderer process has access to webview elements
+    event.sender.send('snapify:execute-add-friend', webviewId, username, delayMs || 0);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
+// Get list of active webviews
+ipcMain.handle("snapify:get-webviews", async (event) => {
+  try {
+    // Return instruction for renderer to get webviews
+    event.sender.send('snapify:request-webviews');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
+// Handle request to add friends - broadcast to main window
+ipcMain.on("snapify:request-add-friends", (event, usernames, delayMs) => {
+  // Send to all windows, but main window (app.js) will handle it
+  const allWindows = BrowserWindow.getAllWindows();
+  for (const win of allWindows) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('snapify:add-friends-request', usernames, delayMs);
+    }
+  }
+});
+
+// Handle progress updates from main window to friends window
+ipcMain.on("snapify:add-friend-progress", (event, data) => {
+  // Send progress to friends window
+  const allWindows = BrowserWindow.getAllWindows();
+  for (const win of allWindows) {
+    if (win && !win.isDestroyed()) {
+      const url = win.webContents.getURL();
+      if (url && url.includes('friends.html')) {
+        win.webContents.send('snapify:add-friend-progress', data);
+      }
+    }
   }
 });
 

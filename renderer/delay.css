@@ -1,6 +1,6 @@
 
 :root{
-  --bg:#000;
+  --bg:#202124;
   --stroke:rgba(255,255,255,.10);
   --muted:rgba(255,255,255,.70);
   --red1:#ff2a2a;
@@ -10,13 +10,13 @@
 html,body{height:100%}
 body{
   margin:0;
-  background: radial-gradient(900px 520px at 50% 0%, rgba(255,0,0,.22), transparent 60%), #000;
+  background: radial-gradient(900px 520px at 50% 0%, rgba(255,0,0,.22), transparent 60%), #202124;
   color:#fff;
   font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
 }
 .topbar{
   height:46px;
-  background:#000;
+  background:#202124;
   border-bottom:1px solid rgba(255,255,255,.08);
   display:flex;
   align-items:center;

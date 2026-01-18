@@ -8,7 +8,8 @@ let state = {
   count: DEFAULT_COUNT,
   tiles: [], // {id, idx, partition, }
   fullscreenId: null,
-  webviewPreload: null
+  webviewPreload: null,
+  loggedWebviews: { count: 0, total: 0, details: [] } // Track logged webview info
 };
 
 function el(tag, attrs = {}, children = []) {
@@ -32,13 +33,22 @@ function titlebar(){
   ]);
 
   return el("div", { class: "titlebar" }, [
-    el("div", { class: "title" }, ["Snapify Multiview"]),
+    el("div", { class: "title" }, ["Snapchat Multiview"]),
     controls
   ]);
 }
 
 function topbar(){
+  const loggedInfo = el("div", { class: "loggedInfo" }, [
+    el("span", { class: "loggedLabel" }, ["Logged: "]),
+    el("span", { class: "loggedCount", id: "loggedCount" }, [
+      `${state.loggedWebviews.count || 0}/${state.loggedWebviews.total || 0}`
+    ])
+  ]);
+
   return el("div", { class: "topbar" }, [
+    loggedInfo,
+    el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Check Logged"]),
     el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Friends"]),
     el("button", { class: "btn", onclick: () => window.snapify.openProxyWindow(state.count || 1) }, ["Proxy"]),
     el("button", { class: "btn", onclick: () => window.snapify.openScoresWindow() }, ["Scores"]),
@@ -75,12 +85,25 @@ async function enterMain(){
   state.tiles = tiles;
   state.ua = ua;
   state.webviewPreload = webviewPreload;
+  state.loggedWebviews.total = tiles.length;
+  state.loggedWebviews.count = 0;
   render();
+  
+  // Check logged webviews after a delay to allow webviews to load
+  setTimeout(() => {
+    checkLoggedWebviews();
+  }, 3000);
 }
 
 function removeTile(id){
   state.tiles = state.tiles.filter(t => t.id !== id);
+  state.loggedWebviews.total = state.tiles.length;
+  // Remove from details if exists
+  state.loggedWebviews.details = state.loggedWebviews.details.filter(d => d.id !== id);
+  // Recalculate count
+  state.loggedWebviews.count = state.loggedWebviews.details.filter(d => d.loggedIn).length;
   render();
+  updateLoggedDisplay();
 }
 
 function toggleFullscreen(id){
@@ -111,7 +134,7 @@ function renderLaunch(){
     titlebar(),
     el("div", { class: "centerWrap" }, [
       el("div", { class: "card launchCard" }, [
-        el("div", { class: "h1" }, ["Launch Browsers"]),
+        el("div", { class: "h1" }, ["Launch Snapchat Sessions"]),
         el("div", { class: "sliderWrap" }, [
           el("div", { class: "sliderTop" }, [
             el("div", { class: "sliderLabel" }, ["Sessions"]),
@@ -145,6 +168,7 @@ function renderTile(t){
   if (!false){
     const wv = document.createElement("webview");
     wv.setAttribute("data-id", t.id);
+    wv.setAttribute("data-title", `Snapchat ${t.idx}`);
     wv.setAttribute("src", SNAP_URL);
     wv.setAttribute("partition", t.partition);
     wv.setAttribute("allowpopups", "true");
@@ -167,6 +191,13 @@ function renderTile(t){
     wv.addEventListener("did-navigate", injectSpoof);
     wv.addEventListener("did-navigate-in-page", injectSpoof);
 
+    // Prevent chat links from opening new webviews - redirect to current webview instead
+    wv.addEventListener("new-window", (event) => {
+      event.preventDefault();
+      // Navigate to the URL in the current webview instead of opening a popup
+      wv.loadURL(event.url);
+    });
+
     body.appendChild(wv);
   }
 
@@ -187,5 +218,273 @@ function render(){
   root.innerHTML = "";
   root.appendChild(state.stage === "launch" ? renderLaunch() : renderMain());
 }
+
+// Function to check all logged webviews and update display
+async function checkLoggedWebviews() {
+  if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
+    return;
+  }
+
+  const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+  if (allWebviews.length === 0) {
+    state.loggedWebviews = { count: 0, total: 0, details: [] };
+    updateLoggedDisplay();
+    return;
+  }
+
+  state.loggedWebviews.total = allWebviews.length;
+  state.loggedWebviews.count = 0;
+  state.loggedWebviews.details = [];
+
+  for (const wv of allWebviews) {
+    const webviewId = wv.getAttribute('data-id');
+    const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
+    const isLoggedIn = await isWebviewLoggedIn(wv);
+    
+    if (isLoggedIn) {
+      state.loggedWebviews.count++;
+    }
+    
+    state.loggedWebviews.details.push({
+      id: webviewId,
+      title: webviewTitle,
+      loggedIn: isLoggedIn
+    });
+  }
+
+  updateLoggedDisplay();
+  console.log(`Logged webviews: ${state.loggedWebviews.count}/${state.loggedWebviews.total}`);
+  console.log('Details:', state.loggedWebviews.details);
+}
+
+// Update the logged webview display
+function updateLoggedDisplay() {
+  const loggedCountEl = document.getElementById('loggedCount');
+  if (loggedCountEl) {
+    loggedCountEl.textContent = `${state.loggedWebviews.count || 0}/${state.loggedWebviews.total || 0}`;
+  }
+}
+
+// Helper function to check if a webview is logged in
+// Checks for the user settings button (class="D8ovh" id="downshift-0-toggle-button")
+async function isWebviewLoggedIn(webview) {
+  try {
+    if (!webview || !webview.getURL) {
+      return false;
+    }
+    
+    // Check URL - if it's on login page, not logged in
+    const url = webview.getURL();
+    if (!url || url.includes('/login') || url.includes('/accounts/login') || url.includes('/accounts/signup')) {
+      return false;
+    }
+    
+    // Wait for page to be ready
+    if (webview.isLoading()) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    // Check for the user settings button (class="D8ovh" id="downshift-0-toggle-button")
+    const checkScript = `
+      (function() {
+        try {
+          // Check if we're on login page
+          if (window.location.href.includes('/login') || window.location.href.includes('/accounts/login')) {
+            return false;
+          }
+          
+          // Look for the user settings button
+          const settingsButton = document.querySelector('button.D8ovh#downshift-0-toggle-button');
+          
+          return settingsButton && settingsButton.offsetParent !== null;
+        } catch (e) {
+          return false;
+        }
+      })();
+    `;
+    
+    const isLoggedIn = await webview.executeJavaScript(checkScript).catch(() => false);
+    return !!isLoggedIn;
+  } catch (error) {
+    return false;
+  }
+}
+
+// Listen for add friends requests from friends window
+function setupAddFriendsListener() {
+  if (!window.snapify) {
+    // Retry after a short delay if snapify isn't ready yet
+    setTimeout(setupAddFriendsListener, 100);
+    return;
+  }
+  
+  // Set up listener for add friends requests
+  if (window.snapify.onAddFriendsRequest) {
+    window.snapify.onAddFriendsRequest(async (usernames, delayMs) => {
+      if (!usernames || !Array.isArray(usernames) || usernames.length === 0) return;
+      
+      // Get the add friend script
+      const script = await window.snapify.getAddFriendScript().catch(() => null);
+      if (!script) {
+        console.error('Failed to get add friend script');
+        return;
+      }
+      
+      // Get all active webviews
+      const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+      if (allWebviews.length === 0) {
+        console.warn('No webviews found');
+        return;
+      }
+      
+      // Filter to only logged-in webviews
+      const loggedInWebviews = [];
+      for (const wv of allWebviews) {
+        const isLoggedIn = await isWebviewLoggedIn(wv);
+        if (isLoggedIn) {
+          loggedInWebviews.push(wv);
+        }
+      }
+      
+      if (loggedInWebviews.length === 0) {
+        console.warn('No logged-in webviews found. Please log in to at least one webview before adding friends.');
+        if (window.snapify && typeof window.snapify.sendAddFriendProgress === 'function') {
+          window.snapify.sendAddFriendProgress({ 
+            type: 'finished',
+            error: 'No logged-in webviews found'
+          });
+        }
+        return;
+      }
+      
+      console.log(`Found ${loggedInWebviews.length} logged-in webview(s). Processing ${usernames.length} usernames.`);
+      
+      // Send progress: started (only logged-in webviews)
+      if (window.snapify && typeof window.snapify.sendAddFriendProgress === 'function') {
+        window.snapify.sendAddFriendProgress({ 
+          type: 'started', 
+          total: usernames.length, 
+          webviewCount: loggedInWebviews.length 
+        });
+      }
+      
+      // Add friends to each logged-in webview sequentially
+      for (let usernameIndex = 0; usernameIndex < usernames.length; usernameIndex++) {
+        const username = usernames[usernameIndex];
+        if (!username || !username.trim()) continue;
+        
+        for (let wvIndex = 0; wvIndex < loggedInWebviews.length; wvIndex++) {
+          const wv = loggedInWebviews[wvIndex];
+          try {
+            const webviewId = wv.getAttribute('data-id');
+            const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
+            
+            // Send progress: processing
+            if (window.snapify && typeof window.snapify.sendAddFriendProgress === 'function') {
+              window.snapify.sendAddFriendProgress({
+                type: 'processing',
+                username: username,
+                usernameIndex: usernameIndex,
+                webviewId: webviewId,
+                webviewTitle: webviewTitle,
+                webviewIndex: wvIndex
+              });
+            }
+            
+            console.log(`Adding friend "${username}" to webview ${webviewId}...`);
+            
+            // Execute the script in the webview - script is a function, so we call it
+            const result = await wv.executeJavaScript(`(${script})("${username.replace(/"/g, '\\"').replace(/'/g, "\\'")}", ${delayMs || 0})`);
+            
+            // Send progress: result
+            if (window.snapify && typeof window.snapify.sendAddFriendProgress === 'function') {
+              if (result && result.success) {
+                const status = result.status || 'success';
+                if (status === 'already_added') {
+                  window.snapify.sendAddFriendProgress({
+                    type: 'already_added',
+                    username: username,
+                    usernameIndex: usernameIndex,
+                    webviewId: webviewId,
+                    webviewTitle: webviewTitle,
+                    webviewIndex: wvIndex,
+                    nickname: result.nickname || username
+                  });
+                  console.log(`User "${username}" already added in ${webviewTitle}`);
+                } else {
+                  window.snapify.sendAddFriendProgress({
+                    type: 'success',
+                    username: username,
+                    usernameIndex: usernameIndex,
+                    webviewId: webviewId,
+                    webviewTitle: webviewTitle,
+                    webviewIndex: wvIndex,
+                    nickname: result.nickname || username
+                  });
+                  console.log(`Successfully added "${username}" to ${webviewTitle}`);
+                }
+              } else {
+                const status = result?.status || 'error';
+                if (status === 'not_found') {
+                  window.snapify.sendAddFriendProgress({
+                    type: 'not_found',
+                    username: username,
+                    usernameIndex: usernameIndex,
+                    webviewId: webviewId,
+                    webviewTitle: webviewTitle,
+                    webviewIndex: wvIndex,
+                    error: result?.error || 'User not found'
+                  });
+                  console.warn(`User "${username}" not found in ${webviewTitle}:`, result?.error || 'User not found');
+                } else {
+                  window.snapify.sendAddFriendProgress({
+                    type: 'error',
+                    username: username,
+                    usernameIndex: usernameIndex,
+                    webviewId: webviewId,
+                    webviewTitle: webviewTitle,
+                    webviewIndex: wvIndex,
+                    error: result?.error || 'Unknown error'
+                  });
+                  console.error(`Failed to add "${username}" to ${webviewTitle}:`, result?.error || 'Unknown error');
+                }
+              }
+            }
+            
+            // Wait between webviews
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          } catch (error) {
+            // Send progress: error
+            if (window.snapify && typeof window.snapify.sendAddFriendProgress === 'function') {
+              window.snapify.sendAddFriendProgress({
+                type: 'error',
+                username: username,
+                usernameIndex: usernameIndex,
+                webviewId: wv.getAttribute('data-id'),
+                webviewTitle: wv.getAttribute('data-title') || `Webview ${wv.getAttribute('data-id')}`,
+                webviewIndex: wvIndex,
+                error: error.message || String(error)
+              });
+            }
+            console.error(`Error adding friend "${username}" to webview:`, error);
+          }
+        }
+        
+        // Wait between usernames
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+      
+      // Send progress: finished
+      if (window.snapify && typeof window.snapify.sendAddFriendProgress === 'function') {
+        window.snapify.sendAddFriendProgress({ type: 'finished' });
+      }
+      
+      console.log('Finished adding friends');
+    });
+  }
+}
+
+setupAddFriendsListener();
 
 render();
