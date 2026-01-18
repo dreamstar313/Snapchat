@@ -91,6 +91,20 @@ body{
   justify-content:space-between;
   gap:14px;
   margin-bottom:20px;
+  flex-wrap: nowrap;
+}
+
+.headerRow > div:first-child{
+  flex: 1;
+  min-width: 0;
+}
+
+.rightBtns{
+  display:flex;
+  gap:10px;
+  flex-wrap:nowrap;
+  align-items:center;
+  flex-shrink: 0;
 }
 
 .h1{

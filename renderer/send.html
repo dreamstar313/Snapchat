@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Auto Send Messages</title>
+  <link rel="stylesheet" href="./send.css" />
+</head>
+<body>
+  <div class="topbar" id="topbar">
+    <div class="title">Auto Send Messages</div>
+    <div class="winBtns" aria-label="window controls">
+      <button class="dot red" title="Close" id="btnClose"></button>
+      <button class="dot yellow" title="Minimize" id="btnMin"></button>
+      <button class="dot green" title="Maximize" id="btnMax"></button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="container">
+      <!-- Header Section -->
+      <div class="header">
+        <div class="headerContent">
+          <h1 class="pageTitle">Auto Send Messages</h1>
+          <p class="pageSubtitle">Send messages to all friends across all logged-in webviews</p>
+        </div>
+      </div>
+
+      <!-- Main Content -->
+      <div class="mainContent">
+        <!-- Chat Input Section -->
+        <div class="chatSection">
+          <div class="chatInputWrapper">
+            <textarea 
+              id="messageInput" 
+              class="chatInput" 
+              placeholder="Type your message here..."
+              rows="1"
+            ></textarea>
+            <div class="inputActions">
+              <button class="iconButton emojiButton" id="emojiButton" title="Add Emoji">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
+                  <line x1="9" y1="9" x2="9.01" y2="9"></line>
+                  <line x1="15" y1="9" x2="15.01" y2="9"></line>
+                </svg>
+              </button>
+              <label for="imagePicker" class="iconButton" title="Upload Images & Videos">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+              </label>
+              <input type="file" id="imagePicker" accept="image/*,video/*" multiple hidden />
+            </div>
+            
+            <!-- Emoji Picker -->
+            <div class="emojiPicker" id="emojiPicker">
+              <div class="emojiPickerHeader">
+                <span class="emojiPickerTitle">Emojis & Emotions</span>
+                <button class="emojiPickerClose" id="emojiPickerClose" title="Close">×</button>
+              </div>
+              <div class="emojiPickerContent" id="emojiPickerContent">
+                <!-- Emojis will be inserted here by JavaScript -->
+              </div>
+            </div>
+          </div>
+          
+          <!-- Media Preview -->
+          <div id="imagePreview" class="imagePreview"></div>
+        </div>
+
+        <!-- Settings Section -->
+        <div class="settingsSection">
+          <div class="settingItem">
+            <label for="delaySlider" class="settingLabel">
+              <span>Delay Between Actions</span>
+              <span class="delayValue">
+                <span id="delayValue">500</span> ms
+              </span>
+            </label>
+            <div class="sliderContainer">
+              <input type="range" id="delaySlider" min="0" max="3000" value="500" step="100" class="slider" />
+              <div class="sliderLabels">
+                <span>Fast</span>
+                <span>Slow</span>
+              </div>
+            </div>
+            <p class="settingHelp">Higher delay = slower but more reliable. Recommended: 500-1000ms</p>
+          </div>
+
+          <div class="actionButtons">
+            <button class="btnPrimary" id="sendBtnMain">Start Sending</button>
+            <button class="btnSecondary" id="clearBtn">Clear All</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./send.js"></script>
+</body>
+</html>

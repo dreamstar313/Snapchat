@@ -8,7 +8,7 @@ Please contact me.
 A clean Electron app that:
 - Launch screen: slider **1–10** + Launch
 - Main screen: **black/red only** (no rainbow/gray)
-- Top buttons: **Friends / Proxy / Scores / Delay**
+- Top buttons: **Friends / Proxy / Send**
 - Grid: **1–10 webviews** loading **https://web.snapchat.com/**
 - Each tile has **Debug /  / Exit**
 - Uses **non-persistent partitions** and clears storage/cache to avoid saving cookies/data.

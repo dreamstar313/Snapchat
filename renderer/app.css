@@ -138,14 +138,35 @@ html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-
 
 .container{
   height: calc(100% - 28px);
+  display: flex;
+  flex-direction: column;
 }
 
 .mainArea{
-  height: calc(100% - 28px - 56px);
-  padding: 6px 14px 14px 14px;
+  flex: 1;
+  min-height: 0;
+  padding: 0;  /* Padding handled by grid */
   overflow: hidden;  /* Prevent mainArea from scrolling */
   display: flex;
   flex-direction: column;
+}
+
+.footer{
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: #d4d400;
+  border-top: 1px solid #d4d400;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+
+.footerTime{
+  font-size: 11px;
+  font-weight: 600;
+  color: #000000;
+  letter-spacing: 0.5px;
 }
 
 .gridWrap{
@@ -273,12 +294,12 @@ input[type="range"].pretty::-webkit-slider-thumb:hover {
 .grid{
   height: 100%;
   display:grid;
-  grid-template-columns: repeat(auto-fit, minmax(375px, 1fr));  /* Auto-fit mobile-sized columns */
-  grid-auto-rows: 667px;  /* Fixed row height to match mobile tile height */
-  gap: 20px;
-  justify-items: center;  /* Center webviews in their grid cells */
+  grid-template-columns: repeat(3, 1fr);  /* Exactly 3 columns per row */
+  grid-auto-rows: calc(100vh - 144px);  /* Height: full screen - title bar (28px) - tool header (56px) - footer (24px) - webview title bar (36px) */
+  gap: 12px;  /* Good spacing between webviews */
+  justify-items: stretch;  /* Stretch webviews to fill grid cells */
   align-items: start;     /* Align tiles to top to ensure full height display */
-  padding: 8px 24px 24px 24px;  /* Reduced top padding */
+  padding: 12px;  /* Good padding around grid */
   overflow-y: auto;       /* Allow scrolling if content exceeds available space */
   align-content: start;   /* Align grid content to top */
 }
@@ -291,10 +312,10 @@ input[type="range"].pretty::-webkit-slider-thumb:hover {
   box-shadow: 0 8px 32px var(--shadow);
   display:flex;
   flex-direction:column;
-  width: 375px;   /* Mobile width: iPhone SE */
-  height: 667px;  /* Mobile height: iPhone SE */
-  min-width: 375px;
-  min-height: 667px;
+  width: 100%;   /* Fill grid cell width */
+  height: calc(100vh - 144px);  /* Height: full screen - title bar (28px) - tool header (56px) - footer (24px) - webview title bar (36px) */
+  min-width: 0;  /* Allow flex shrinking */
+  min-height: calc(100vh - 144px);
 }
 
 .tileHeader{

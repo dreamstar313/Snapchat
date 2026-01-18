@@ -48,11 +48,16 @@ function topbar(){
 
   return el("div", { class: "topbar" }, [
     loggedInfo,
-    el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Check Logged"]),
-    el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Friends"]),
-    el("button", { class: "btn", onclick: () => window.snapify.openProxyWindow(state.count || 1) }, ["Proxy"]),
-    el("button", { class: "btn", onclick: () => window.snapify.openScoresWindow() }, ["Scores"]),
-    el("button", { class: "btn", onclick: () => window.snapify.openDelayWindow() }, ["Delay"]),
+    el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Refresh Status"]),
+    el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Add Friends"]),
+    el("button", { class: "btn", onclick: () => window.snapify.openSendWindow() }, ["Send Messages"]),
+    el("button", { class: "btn", onclick: () => window.snapify.openProxyWindow(state.count || 1) }, ["Proxy Settings"]),
+  ]);
+}
+
+function footer(){
+  return el("div", { class: "footer" }, [
+    el("div", { class: "footerTime", id: "footerTime" }, [""])
   ]);
 }
 
@@ -87,12 +92,24 @@ async function enterMain(){
   state.webviewPreload = webviewPreload;
   state.loggedWebviews.total = tiles.length;
   state.loggedWebviews.count = 0;
+  state.loggedWebviews.details = [];
   render();
   
-  // Check logged webviews after a delay to allow webviews to load
+  // Check logged webviews after delays to allow webviews to load
+  // Multiple checks to catch webviews that load at different times
   setTimeout(() => {
     checkLoggedWebviews();
   }, 3000);
+  
+  // Additional check after more time for slower-loading webviews
+  setTimeout(() => {
+    checkLoggedWebviews();
+  }, 6000);
+  
+  // Final check after even more time
+  setTimeout(() => {
+    checkLoggedWebviews();
+  }, 10000);
 }
 
 function removeTile(id){
@@ -191,12 +208,91 @@ function renderTile(t){
     wv.addEventListener("did-navigate", injectSpoof);
     wv.addEventListener("did-navigate-in-page", injectSpoof);
 
+    // Check login status when webview finishes loading
+    const checkLoginOnLoad = async () => {
+      // Wait a bit for the page to fully render
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      await updateSingleWebviewStatus(wv);
+    };
+
+    // Check login status when webview finishes loading or navigates
+    wv.addEventListener("did-finish-load", checkLoginOnLoad);
+    wv.addEventListener("did-navigate", checkLoginOnLoad);
+
     // Prevent chat links from opening new webviews - redirect to current webview instead
     wv.addEventListener("new-window", (event) => {
       event.preventDefault();
       // Navigate to the URL in the current webview instead of opening a popup
       wv.loadURL(event.url);
     });
+
+    // Inject script to intercept link clicks and window.open calls
+    const interceptLinksScript = `
+      (function() {
+        'use strict';
+        
+        // Override window.open to navigate in current window instead
+        const originalWindowOpen = window.open;
+        window.open = function(url, name, features) {
+          if (url && typeof url === 'string') {
+            // Navigate current window instead of opening new one
+            window.location.href = url;
+            return null;
+          }
+          return originalWindowOpen.apply(this, arguments);
+        };
+        
+        // Intercept all link clicks
+        document.addEventListener('click', function(e) {
+          let target = e.target;
+          
+          // Find the anchor element (might be nested)
+          while (target && target.tagName !== 'A' && target.parentElement) {
+            target = target.parentElement;
+          }
+          
+          if (target && target.tagName === 'A' && target.href) {
+            const href = target.href;
+            const targetAttr = target.getAttribute('target');
+            
+            // If link has target="_blank" or similar, prevent default and navigate in current window
+            if (targetAttr === '_blank' || targetAttr === '_new' || targetAttr === 'blank') {
+              e.preventDefault();
+              e.stopPropagation();
+              window.location.href = href;
+              return false;
+            }
+          }
+        }, true); // Use capture phase to catch early
+        
+        // Also intercept on anchor elements directly
+        document.addEventListener('click', function(e) {
+          if (e.target.tagName === 'A' && e.target.href) {
+            const targetAttr = e.target.getAttribute('target');
+            if (targetAttr === '_blank' || targetAttr === '_new' || targetAttr === 'blank') {
+              e.preventDefault();
+              e.stopPropagation();
+              window.location.href = e.target.href;
+              return false;
+            }
+          }
+        });
+      })();
+    `;
+    
+    // Inject the script when webview is ready
+    const injectLinkInterceptor = async () => {
+      try {
+        await wv.executeJavaScript(interceptLinksScript);
+      } catch (e) {
+        // Ignore errors (might fail if page isn't ready)
+      }
+    };
+    
+    // Inject on multiple events to ensure it runs
+    wv.addEventListener("dom-ready", injectLinkInterceptor);
+    wv.addEventListener("did-finish-load", injectLinkInterceptor);
+    wv.addEventListener("did-navigate", injectLinkInterceptor);
 
     body.appendChild(wv);
   }
@@ -210,13 +306,63 @@ function renderMain(){
   return el("div", { class: "container" }, [
     titlebar(),
     topbar(),
-    el("div", { class: "mainArea" }, [gridWrap])
+    el("div", { class: "mainArea" }, [gridWrap]),
+    footer()
   ]);
 }
 
 function render(){
   root.innerHTML = "";
   root.appendChild(state.stage === "launch" ? renderLaunch() : renderMain());
+  // Update footer time after rendering
+  if (state.stage === "main") {
+    setTimeout(updateFooterTime, 0);
+  }
+}
+
+// Function to update status of a single webview and refresh the display
+async function updateSingleWebviewStatus(webview) {
+  if (!webview || state.stage !== "main") {
+    return;
+  }
+
+  const webviewId = webview.getAttribute('data-id');
+  if (!webviewId) {
+    return;
+  }
+
+  const webviewTitle = webview.getAttribute('data-title') || `Webview ${webviewId}`;
+  const isLoggedIn = await isWebviewLoggedIn(webview);
+  
+  // Find existing detail or create new one
+  const existingIndex = state.loggedWebviews.details.findIndex(d => d.id === webviewId);
+  const wasLoggedIn = existingIndex >= 0 ? state.loggedWebviews.details[existingIndex].loggedIn : false;
+  
+  if (existingIndex >= 0) {
+    // Update existing detail
+    state.loggedWebviews.details[existingIndex].loggedIn = isLoggedIn;
+    state.loggedWebviews.details[existingIndex].title = webviewTitle;
+  } else {
+    // Add new detail
+    state.loggedWebviews.details.push({
+      id: webviewId,
+      title: webviewTitle,
+      loggedIn: isLoggedIn
+    });
+  }
+  
+  // Update count based on status change
+  if (isLoggedIn && !wasLoggedIn) {
+    state.loggedWebviews.count++;
+  } else if (!isLoggedIn && wasLoggedIn) {
+    state.loggedWebviews.count = Math.max(0, state.loggedWebviews.count - 1);
+  }
+  
+  // Ensure total matches actual webview count
+  const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+  state.loggedWebviews.total = allWebviews.length;
+  
+  updateLoggedDisplay();
 }
 
 // Function to check all logged webviews and update display
@@ -485,6 +631,205 @@ function setupAddFriendsListener() {
   }
 }
 
+// Listen for send messages requests from friends window
+function setupSendMessagesListener() {
+  if (!window.snapify) {
+    // Retry after a short delay if snapify isn't ready yet
+    setTimeout(setupSendMessagesListener, 100);
+    return;
+  }
+  
+  // Set up listener for send messages requests
+  if (window.snapify.onSendMessagesRequest) {
+    window.snapify.onSendMessagesRequest(async (messageText, imageFiles, delayMs) => {
+      if (!messageText && (!imageFiles || imageFiles.length === 0)) return;
+      
+      // Get the send message script
+      const script = await window.snapify.getSendMessageScript().catch(() => null);
+      if (!script) {
+        console.error('Failed to get send message script');
+        return;
+      }
+      
+      // Get all active webviews
+      const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+      if (allWebviews.length === 0) {
+        console.warn('No webviews found');
+        return;
+      }
+      
+      // Filter to only logged-in webviews
+      const loggedInWebviews = [];
+      for (const wv of allWebviews) {
+        const isLoggedIn = await isWebviewLoggedIn(wv);
+        if (isLoggedIn) {
+          loggedInWebviews.push(wv);
+        }
+      }
+      
+      if (loggedInWebviews.length === 0) {
+        console.warn('No logged-in webviews found. Please log in to at least one webview before sending messages.');
+        if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
+          window.snapify.sendMessageProgress({ 
+            type: 'finished',
+            error: 'No logged-in webviews found'
+          });
+        }
+        return;
+      }
+      
+      console.log(`Found ${loggedInWebviews.length} logged-in webview(s). Sending messages.`);
+      
+      // Send progress: started
+      if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
+        window.snapify.sendMessageProgress({ 
+          type: 'started', 
+          webviewCount: loggedInWebviews.length 
+        });
+      }
+      
+      // Aggregate results from all webviews
+      let totalFriends = 0;
+      let successCount = 0;
+      let errorCount = 0;
+      let hasSuccess = false;
+      
+      // Send messages to each logged-in webview sequentially
+      for (let wvIndex = 0; wvIndex < loggedInWebviews.length; wvIndex++) {
+        const wv = loggedInWebviews[wvIndex];
+        try {
+          const webviewId = wv.getAttribute('data-id');
+          const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
+          
+          // Send progress: processing
+          if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
+            window.snapify.sendMessageProgress({
+              type: 'processing',
+              webviewId: webviewId,
+              webviewTitle: webviewTitle,
+              webviewIndex: wvIndex
+            });
+          }
+          
+          console.log(`Sending messages to webview ${webviewId}...`);
+          
+          // Prepare imageFilesBase64 array - need to pass base64 strings
+          const imageFilesBase64 = imageFiles || [];
+          
+          // Escape messageText for JavaScript
+          const escapedMessageText = (messageText || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r');
+          
+          // Convert imageFilesBase64 to JSON string - JSON.stringify already handles escaping
+          const imageFilesJson = JSON.stringify(imageFilesBase64 || []);
+          
+          // Execute the script in the webview - pass imageFilesJson as a JSON string that will be parsed
+          // We need to escape the JSON string properly for injection
+          const imageFilesJsonEscaped = imageFilesJson.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${');
+          
+          // Execute the script - the script will receive the JSON string and parse it
+          const result = await wv.executeJavaScript(`(${script})("${escapedMessageText}", JSON.parse('${imageFilesJsonEscaped.replace(/'/g, "\\'")}'), ${delayMs || 0})`);
+          console.log(result,'result');
+          // Aggregate results
+          if (result) {
+            totalFriends += result.totalFriends || 0;
+            if (result.success) {
+              successCount += result.successCount || 0;
+              errorCount += result.errorCount || 0;
+              hasSuccess = true;
+            }
+          }
+          
+          // Send progress: result
+          if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
+            if (result && result.success) {
+              window.snapify.sendMessageProgress({
+                type: 'success',
+                webviewId: webviewId,
+                webviewTitle: webviewTitle,
+                webviewIndex: wvIndex,
+                result: result
+              });
+              console.log(`Successfully sent messages in ${webviewTitle}`);
+            } else {
+              window.snapify.sendMessageProgress({
+                type: 'error',
+                webviewId: webviewId,
+                webviewTitle: webviewTitle,
+                webviewIndex: wvIndex,
+                error: result?.error || 'Unknown error'
+              });
+              console.error(`Failed to send messages in ${webviewTitle}:`, result?.error || 'Unknown error');
+            }
+          }
+          
+          // Wait between webviews
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        } catch (error) {
+          errorCount++;
+          // Send progress: error
+          if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
+            window.snapify.sendMessageProgress({
+              type: 'error',
+              webviewId: wv.getAttribute('data-id'),
+              webviewTitle: wv.getAttribute('data-title') || `Webview ${wv.getAttribute('data-id')}`,
+              webviewIndex: wvIndex,
+              error: error.message || String(error)
+            });
+          }
+          console.error(`Error sending messages to webview:`, error);
+        }
+      }
+      
+      // Send progress: finished with aggregated results
+      if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
+        window.snapify.sendMessageProgress({ 
+          type: 'finished',
+          result: {
+            success: hasSuccess,
+            totalFriends: totalFriends,
+            successCount: successCount,
+            errorCount: errorCount
+          }
+        });
+      }
+      
+      console.log('Finished sending messages');
+    });
+  }
+}
+
 setupAddFriendsListener();
+setupSendMessagesListener();
+
+// Update footer time display
+function updateFooterTime() {
+  const timeElement = document.getElementById('footerTime');
+  if (timeElement) {
+    const now = new Date();
+    // Format: Full date with timezone (e.g., "2024-01-15 14:30:45 PST")
+    const dateString = now.toLocaleDateString('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }); // en-CA gives YYYY-MM-DD format
+    const timeString = now.toLocaleTimeString('en-US', { 
+      hour12: false, 
+      hour: '2-digit', 
+      minute: '2-digit', 
+      second: '2-digit'
+    });
+    // Get timezone abbreviation
+    const timeZoneParts = Intl.DateTimeFormat('en-US', {
+      timeZoneName: 'short'
+    }).formatToParts(now);
+    const timeZone = timeZoneParts.find(part => part.type === 'timeZoneName')?.value || '';
+    
+    timeElement.textContent = `${dateString} ${timeString} ${timeZone}`;
+  }
+}
+
+// Update time immediately and then every second
+updateFooterTime();
+setInterval(updateFooterTime, 1000);
 
 render();
