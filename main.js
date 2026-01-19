@@ -1242,42 +1242,47 @@ ipcMain.on("snapify:send-message-progress", (event, data) => {
 
 // Handle request to auto photo send - broadcast to main window
 ipcMain.on("snapify:request-photo-send", async (event, delayMs) => {
-  // Read a random image file from assets and convert to base64
-  let imageBase64 = null;
+  // Read all image files from assets directory and convert to base64 array
+  const imagesBase64 = [];
   try {
     const assetsDir = path.join(__dirname, "assets");
-    
-    // Read all files from assets directory
-    const files = await fs.promises.readdir(assetsDir);
-    
-    // Filter for image files (jpg, jpeg, png, gif, webp, etc.)
-    const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'];
-    const imageFiles = files.filter(file => {
-      const ext = path.extname(file).toLowerCase();
-      return imageExtensions.includes(ext);
-    });
-    
-    if (imageFiles.length === 0) {
-      console.warn('No image files found in assets directory');
-    } else {
-      // Randomly select an image
-      const randomIndex = Math.floor(Math.random() * imageFiles.length);
-      const selectedImage = imageFiles[randomIndex];
-      const imagePath = path.join(assetsDir, selectedImage);
+    if (fs.existsSync(assetsDir)) {
+      const files = await fs.promises.readdir(assetsDir);
+      const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
       
-      const imageBuffer = await fs.promises.readFile(imagePath);
-      imageBase64 = imageBuffer.toString('base64');
-      console.log(`Random image file loaded successfully: ${selectedImage}`);
+      for (const file of files) {
+        const filePath = path.join(assetsDir, file);
+        const ext = path.extname(file).toLowerCase();
+        
+        if (imageExtensions.includes(ext)) {
+          try {
+            const imageBuffer = await fs.promises.readFile(filePath);
+            const imageBase64 = imageBuffer.toString('base64');
+            imagesBase64.push(imageBase64);
+            console.log(`Image file loaded: ${file}`);
+          } catch (error) {
+            console.error(`Error reading image file ${file}:`, error);
+          }
+        }
+      }
+      
+      if (imagesBase64.length === 0) {
+        console.warn('No image files found in assets directory');
+      } else {
+        console.log(`Loaded ${imagesBase64.length} image(s) from assets directory`);
+      }
+    } else {
+      console.warn('Assets directory not found at:', assetsDir);
     }
   } catch (error) {
-    console.error('Error reading image file:', error);
+    console.error('Error reading image files:', error);
   }
   
   // Send to all windows, but main window (app.js) will handle it
   const allWindows = BrowserWindow.getAllWindows();
   for (const win of allWindows) {
     if (win && !win.isDestroyed()) {
-      win.webContents.send('snapify:photo-send-request', delayMs, imageBase64);
+      win.webContents.send('snapify:photo-send-request', delayMs, imagesBase64);
     }
   }
 });

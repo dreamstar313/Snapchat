@@ -855,7 +855,7 @@ function setupPhotoSendListener() {
   
   // Set up listener for photo send requests
   if (window.snapify.onPhotoSendRequest) {
-    window.snapify.onPhotoSendRequest(async (delayMs, imageBase64) => {
+    window.snapify.onPhotoSendRequest(async (delayMs, imagesBase64) => {
       // Get the photo send script
       const script = await window.snapify.getPhotoSendScript().catch(() => null);
       if (!script) {
@@ -958,12 +958,14 @@ function setupPhotoSendListener() {
           
           console.log(`Starting auto photo send for webview ${webviewId}...`);
           
-          // Prepare image base64 for injection
-          // Use JSON.stringify to safely pass the base64 string
-          const imageBase64Json = imageBase64 ? JSON.stringify(imageBase64) : 'null';
+          // Prepare images base64 array for injection
+          // Use JSON.stringify to safely pass the base64 array
+          const imagesBase64Json = imagesBase64 && Array.isArray(imagesBase64) && imagesBase64.length > 0 
+            ? JSON.stringify(imagesBase64) 
+            : '[]';
           
           // Execute the script in the webview with image data
-          const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imageBase64Json})`);
+          const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imagesBase64Json})`);
           console.log('Photo send result:', result);
           
           // Aggregate results

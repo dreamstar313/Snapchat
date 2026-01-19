@@ -3,10 +3,19 @@
 // It temporarily resizes the webview to > 850px so the camera modal displays in the webview
 
 const AUTO_PHOTO_SEND_SCRIPT = `
-(async function(delayMs, imageBase64) {
+(async function(delayMs, imagesBase64) {
   'use strict';
   
   const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  
+  // Helper function to get a random image from the array
+  const getRandomImage = () => {
+    if (!imagesBase64 || !Array.isArray(imagesBase64) || imagesBase64.length === 0) {
+      return null;
+    }
+    const randomIndex = Math.floor(Math.random() * imagesBase64.length);
+    return imagesBase64[randomIndex];
+  };
   
   try {
     // Step 1: Find friend list
@@ -670,6 +679,8 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         
         // Step 6: Wait for shotted photo to appear and replace image
         // Shotted photo: <div class="IbBeS"><img class="VcjuA" src="blob:..."></div>
+        // Get a random image for this friend
+        const imageBase64 = getRandomImage();
         if (shotButtonClicked && imageBase64) {
           let shottedPhoto = null;
           let photoImg = null;
