@@ -681,40 +681,32 @@ async function startAutoPhotoSend() {
 // Listen for photo send requests
 function setupPhotoSendListener() {
   if (!window.snapify) {
-    // Retry after a short delay if snapify isn't ready yet
     setTimeout(setupPhotoSendListener, 100);
     return;
   }
   
-  // Set up listener for photo send requests
   if (window.snapify.onPhotoSendRequest) {
     window.snapify.onPhotoSendRequest(async (delayMs, imagesBase64) => {
-      // Get the photo send script
       const script = await window.snapify.getPhotoSendScript().catch(() => null);
       if (!script) {
         console.error('Failed to get photo send script');
         return;
       }
       
-      // Get all active webviews
       const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
       if (allWebviews.length === 0) {
-        console.warn('No webviews found');
         return;
       }
       
-      // Filter to only logged-in webviews
       const loggedInWebviews = [];
       for (const wv of allWebviews) {
-        const isLoggedIn = await isWebviewLoggedIn(wv);
-        if (isLoggedIn) {
+        if (await isWebviewLoggedIn(wv)) {
           loggedInWebviews.push(wv);
         }
       }
       
       if (loggedInWebviews.length === 0) {
-        console.warn('No logged-in webviews found. Please log in to at least one webview before auto photo send.');
-        if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+        if (window.snapify?.sendPhotoSendProgress) {
           window.snapify.sendPhotoSendProgress({ 
             type: 'finished',
             error: 'No logged-in webviews found'
@@ -723,42 +715,35 @@ function setupPhotoSendListener() {
         return;
       }
       
-      console.log(`Found ${loggedInWebviews.length} logged-in webview(s). Starting auto photo send.`);
-      
-      // Send progress: started
-      if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+      if (window.snapify?.sendPhotoSendProgress) {
         window.snapify.sendPhotoSendProgress({ 
           type: 'started', 
           webviewCount: loggedInWebviews.length 
         });
       }
       
-      // Aggregate results from all webviews
-      let totalFriends = 0;
-      let successCount = 0;
       let sentCount = 0;
       let errorCount = 0;
-      let hasSuccess = false;
       
-      // Process each logged-in webview sequentially
+      // Helper function to restore tile size
+      const restoreTileSize = (tileElement, originalSize) => {
+        if (tileElement && originalSize) {
+          tileElement.style.width = originalSize.width;
+          tileElement.style.minWidth = originalSize.minWidth;
+          tileElement.style.height = originalSize.height;
+          tileElement.style.minHeight = originalSize.minHeight;
+        }
+      };
+      
       for (let wvIndex = 0; wvIndex < loggedInWebviews.length; wvIndex++) {
         const wv = loggedInWebviews[wvIndex];
+        const tileElement = wv.closest('.tile');
         let originalSize = null;
-        let tileElement = null;
         
         try {
           const webviewId = wv.getAttribute('data-id');
           const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
           
-          // Find the tile container for this webview
-          tileElement = wv.closest('.tile');
-          if (!tileElement) {
-            // Try finding by data-id
-            const tileId = wv.getAttribute('data-id');
-            tileElement = document.querySelector(`.tile webview[data-id="${tileId}"]`)?.closest('.tile');
-          }
-          
-          // Store original size
           if (tileElement) {
             const computedStyle = window.getComputedStyle(tileElement);
             originalSize = {
@@ -767,20 +752,13 @@ function setupPhotoSendListener() {
               minWidth: computedStyle.minWidth,
               minHeight: computedStyle.minHeight
             };
-            
-            // Resize tile to > 850px width so camera modal displays in webview
-            // Set width to 900px (or use a percentage/flex value)
             tileElement.style.width = '900px';
             tileElement.style.minWidth = '900px';
-            // Ensure height is maintained
             tileElement.style.height = originalSize.height || 'auto';
-            
-            // Wait for resize to complete
             await new Promise(resolve => setTimeout(resolve, 300));
           }
           
-          // Send progress: processing
-          if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+          if (window.snapify?.sendPhotoSendProgress) {
             window.snapify.sendPhotoSendProgress({
               type: 'processing',
               webviewId: webviewId,
@@ -789,41 +767,17 @@ function setupPhotoSendListener() {
             });
           }
           
-          console.log(`Starting auto photo send for webview ${webviewId}...`);
-          
-          // Prepare images base64 array for injection
-          // Use JSON.stringify to safely pass the base64 array
           const imagesBase64Json = imagesBase64 && Array.isArray(imagesBase64) && imagesBase64.length > 0 
             ? JSON.stringify(imagesBase64) 
             : '[]';
           
-          // Execute the script in the webview with image data
           const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imagesBase64Json})`);
-          console.log('Photo send result:', result);
           
-          // Aggregate results
-          if (result) {
-            totalFriends += result.totalFriends || 0;
-            if (result.success) {
-              successCount += result.successCount || 0;
-              sentCount += result.sentCount || 0;
-              errorCount += result.errorCount || 0;
-              hasSuccess = true;
-            }
-          }
-          
-          // Restore original size
-          if (tileElement && originalSize) {
-            tileElement.style.width = originalSize.width;
-            tileElement.style.minWidth = originalSize.minWidth;
-            tileElement.style.height = originalSize.height;
-            tileElement.style.minHeight = originalSize.minHeight;
-            await new Promise(resolve => setTimeout(resolve, 200));
-          }
-          
-          // Send progress: result
-          if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
-            if (result && result.success) {
+          if (result?.success) {
+            sentCount += result.sentCount || 0;
+            errorCount += result.errorCount || 0;
+            
+            if (window.snapify?.sendPhotoSendProgress) {
               window.snapify.sendPhotoSendProgress({
                 type: 'success',
                 webviewId: webviewId,
@@ -831,8 +785,10 @@ function setupPhotoSendListener() {
                 webviewIndex: wvIndex,
                 result: result
               });
-              console.log(`Successfully completed auto photo send in ${webviewTitle}`);
-            } else {
+            }
+          } else {
+            errorCount++;
+            if (window.snapify?.sendPhotoSendProgress) {
               window.snapify.sendPhotoSendProgress({
                 type: 'error',
                 webviewId: webviewId,
@@ -840,25 +796,16 @@ function setupPhotoSendListener() {
                 webviewIndex: wvIndex,
                 error: result?.error || 'Unknown error'
               });
-              console.error(`Failed to complete auto photo send in ${webviewTitle}:`, result?.error || 'Unknown error');
             }
           }
           
-          // Wait between webviews
-          await new Promise(resolve => setTimeout(resolve, 1000));
+          restoreTileSize(tileElement, originalSize);
+          await new Promise(resolve => setTimeout(resolve, 1200));
         } catch (error) {
           errorCount++;
+          restoreTileSize(tileElement, originalSize);
           
-          // Restore original size on error
-          if (tileElement && originalSize) {
-            tileElement.style.width = originalSize.width;
-            tileElement.style.minWidth = originalSize.minWidth;
-            tileElement.style.height = originalSize.height;
-            tileElement.style.minHeight = originalSize.minHeight;
-          }
-          
-          // Send progress: error
-          if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+          if (window.snapify?.sendPhotoSendProgress) {
             window.snapify.sendPhotoSendProgress({
               type: 'error',
               webviewId: wv.getAttribute('data-id'),
@@ -867,13 +814,10 @@ function setupPhotoSendListener() {
               error: error.message || String(error)
             });
           }
-          console.error(`Error during auto photo send for webview:`, error);
         }
       }
       
-      // Send progress: finished with aggregated results
-      if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
-        // Simplified message showing only success count
+      if (window.snapify?.sendPhotoSendProgress) {
         const finalMessage = sentCount > 0 
           ? `Successfully sent photos to ${sentCount} friend${sentCount !== 1 ? 's' : ''}!`
           : 'No photos were sent. Please check your connection and try again.';
@@ -881,9 +825,7 @@ function setupPhotoSendListener() {
         window.snapify.sendPhotoSendProgress({ 
           type: 'finished',
           result: {
-            success: hasSuccess,
-            totalFriends: totalFriends,
-            successCount: successCount,
+            success: sentCount > 0,
             sentCount: sentCount,
             errorCount: errorCount,
             webviewCount: loggedInWebviews.length,
@@ -891,7 +833,6 @@ function setupPhotoSendListener() {
           }
         });
         
-        // Display final result message using toast
         if (sentCount > 0) {
           showToast(finalMessage, 'success');
         } else if (errorCount > 0) {
@@ -900,15 +841,6 @@ function setupPhotoSendListener() {
           showToast(finalMessage, 'info');
         }
       }
-      
-      console.log('Finished auto photo send workflow');
-      console.log('Final Results:', {
-        totalFriends,
-        sentCount,
-        successCount,
-        errorCount,
-        webviewCount: loggedInWebviews.length
-      });
     });
   }
 }
