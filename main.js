@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, session, dialog, clipboard } = require("ele
 const path = require("path");
 const fs = require("fs");
 const PRELOAD_PATH = path.join(__dirname, "preload.js");
+const { AUTO_PHOTO_SEND_SCRIPT } = require("./auto-photo-send.js");
 
 
 
@@ -181,6 +182,11 @@ ipcMain.handle("snapify:getAddFriendScript", async () => {
 // Get the auto-send message script
 ipcMain.handle("snapify:getSendMessageScript", async () => {
   return AUTO_SEND_MESSAGE_SCRIPT;
+});
+
+// Get the auto photo send script
+ipcMain.handle("snapify:getPhotoSendScript", async () => {
+  return AUTO_PHOTO_SEND_SCRIPT;
 });
 
 
@@ -1229,6 +1235,62 @@ ipcMain.on("snapify:send-message-progress", (event, data) => {
       const url = win.webContents.getURL();
       if (url && (url.includes('friends.html') || url.includes('send.html'))) {
         win.webContents.send('snapify:send-message-progress', data);
+      }
+    }
+  }
+});
+
+// Handle request to auto photo send - broadcast to main window
+ipcMain.on("snapify:request-photo-send", async (event, delayMs) => {
+  // Read a random image file from assets and convert to base64
+  let imageBase64 = null;
+  try {
+    const assetsDir = path.join(__dirname, "assets");
+    
+    // Read all files from assets directory
+    const files = await fs.promises.readdir(assetsDir);
+    
+    // Filter for image files (jpg, jpeg, png, gif, webp, etc.)
+    const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'];
+    const imageFiles = files.filter(file => {
+      const ext = path.extname(file).toLowerCase();
+      return imageExtensions.includes(ext);
+    });
+    
+    if (imageFiles.length === 0) {
+      console.warn('No image files found in assets directory');
+    } else {
+      // Randomly select an image
+      const randomIndex = Math.floor(Math.random() * imageFiles.length);
+      const selectedImage = imageFiles[randomIndex];
+      const imagePath = path.join(assetsDir, selectedImage);
+      
+      const imageBuffer = await fs.promises.readFile(imagePath);
+      imageBase64 = imageBuffer.toString('base64');
+      console.log(`Random image file loaded successfully: ${selectedImage}`);
+    }
+  } catch (error) {
+    console.error('Error reading image file:', error);
+  }
+  
+  // Send to all windows, but main window (app.js) will handle it
+  const allWindows = BrowserWindow.getAllWindows();
+  for (const win of allWindows) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('snapify:photo-send-request', delayMs, imageBase64);
+    }
+  }
+});
+
+// Handle progress updates from main window for photo sending
+ipcMain.on("snapify:photo-send-progress", (event, data) => {
+  // Send progress to any listening windows
+  const allWindows = BrowserWindow.getAllWindows();
+  for (const win of allWindows) {
+    if (win && !win.isDestroyed()) {
+      const url = win.webContents.getURL();
+      if (url && url.includes('index.html')) {
+        win.webContents.send('snapify:photo-send-progress', data);
       }
     }
   }

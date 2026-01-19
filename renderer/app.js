@@ -3,6 +3,38 @@ const root = document.getElementById("root");
 const SNAP_URL = "https://web.snapchat.com/";
 const DEFAULT_COUNT = 5;
 
+// Toast notification system (matches send.js implementation)
+function showToast(message, type = 'info') {
+  // Create toast container if it doesn't exist
+  let container = document.getElementById('toastContainer');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'toastContainer';
+    container.className = 'toast-container';
+    document.body.appendChild(container);
+  }
+  
+  // Create toast element
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+  
+  // Add to container
+  container.appendChild(toast);
+  
+  // Remove after 4 seconds
+  setTimeout(() => {
+    toast.classList.add('fade-out');
+    setTimeout(() => {
+      if (toast.parentNode) {
+        toast.parentNode.removeChild(toast);
+      }
+    }, 300);
+  }, 4000);
+  
+  return toast;
+}
+
 let state = {
   stage: "launch", // launch | main
   count: DEFAULT_COUNT,
@@ -51,6 +83,7 @@ function topbar(){
     el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Refresh Status"]),
     el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Add Friends"]),
     el("button", { class: "btn", onclick: () => window.snapify.openSendWindow() }, ["Send Messages"]),
+    el("button", { class: "btn", onclick: startAutoPhotoSend }, ["Auto Photo Send"]),
     el("button", { class: "btn", onclick: () => window.snapify.openProxyWindow(state.count || 1) }, ["Proxy Settings"]),
   ]);
 }
@@ -798,8 +831,256 @@ function setupSendMessagesListener() {
   }
 }
 
+// Start auto photo send workflow
+async function startAutoPhotoSend() {
+  if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
+    console.warn('Cannot start auto photo send: not in main stage or no tiles');
+    return;
+  }
+
+  // Get delay setting
+  const delayMs = await window.snapify.getDelayMs().catch(() => 0);
+  
+  // Request photo send workflow
+  window.snapify.requestPhotoSend(delayMs);
+}
+
+// Listen for photo send requests
+function setupPhotoSendListener() {
+  if (!window.snapify) {
+    // Retry after a short delay if snapify isn't ready yet
+    setTimeout(setupPhotoSendListener, 100);
+    return;
+  }
+  
+  // Set up listener for photo send requests
+  if (window.snapify.onPhotoSendRequest) {
+    window.snapify.onPhotoSendRequest(async (delayMs, imageBase64) => {
+      // Get the photo send script
+      const script = await window.snapify.getPhotoSendScript().catch(() => null);
+      if (!script) {
+        console.error('Failed to get photo send script');
+        return;
+      }
+      
+      // Get all active webviews
+      const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+      if (allWebviews.length === 0) {
+        console.warn('No webviews found');
+        return;
+      }
+      
+      // Filter to only logged-in webviews
+      const loggedInWebviews = [];
+      for (const wv of allWebviews) {
+        const isLoggedIn = await isWebviewLoggedIn(wv);
+        if (isLoggedIn) {
+          loggedInWebviews.push(wv);
+        }
+      }
+      
+      if (loggedInWebviews.length === 0) {
+        console.warn('No logged-in webviews found. Please log in to at least one webview before auto photo send.');
+        if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+          window.snapify.sendPhotoSendProgress({ 
+            type: 'finished',
+            error: 'No logged-in webviews found'
+          });
+        }
+        return;
+      }
+      
+      console.log(`Found ${loggedInWebviews.length} logged-in webview(s). Starting auto photo send.`);
+      
+      // Send progress: started
+      if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+        window.snapify.sendPhotoSendProgress({ 
+          type: 'started', 
+          webviewCount: loggedInWebviews.length 
+        });
+      }
+      
+      // Aggregate results from all webviews
+      let totalFriends = 0;
+      let successCount = 0;
+      let sentCount = 0;
+      let errorCount = 0;
+      let hasSuccess = false;
+      
+      // Process each logged-in webview sequentially
+      for (let wvIndex = 0; wvIndex < loggedInWebviews.length; wvIndex++) {
+        const wv = loggedInWebviews[wvIndex];
+        let originalSize = null;
+        let tileElement = null;
+        
+        try {
+          const webviewId = wv.getAttribute('data-id');
+          const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
+          
+          // Find the tile container for this webview
+          tileElement = wv.closest('.tile');
+          if (!tileElement) {
+            // Try finding by data-id
+            const tileId = wv.getAttribute('data-id');
+            tileElement = document.querySelector(`.tile webview[data-id="${tileId}"]`)?.closest('.tile');
+          }
+          
+          // Store original size
+          if (tileElement) {
+            const computedStyle = window.getComputedStyle(tileElement);
+            originalSize = {
+              width: computedStyle.width,
+              height: computedStyle.height,
+              minWidth: computedStyle.minWidth,
+              minHeight: computedStyle.minHeight
+            };
+            
+            // Resize tile to > 850px width so camera modal displays in webview
+            // Set width to 900px (or use a percentage/flex value)
+            tileElement.style.width = '900px';
+            tileElement.style.minWidth = '900px';
+            // Ensure height is maintained
+            tileElement.style.height = originalSize.height || 'auto';
+            
+            // Wait for resize to complete
+            await new Promise(resolve => setTimeout(resolve, 300));
+          }
+          
+          // Send progress: processing
+          if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+            window.snapify.sendPhotoSendProgress({
+              type: 'processing',
+              webviewId: webviewId,
+              webviewTitle: webviewTitle,
+              webviewIndex: wvIndex
+            });
+          }
+          
+          console.log(`Starting auto photo send for webview ${webviewId}...`);
+          
+          // Prepare image base64 for injection
+          // Use JSON.stringify to safely pass the base64 string
+          const imageBase64Json = imageBase64 ? JSON.stringify(imageBase64) : 'null';
+          
+          // Execute the script in the webview with image data
+          const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imageBase64Json})`);
+          console.log('Photo send result:', result);
+          
+          // Aggregate results
+          if (result) {
+            totalFriends += result.totalFriends || 0;
+            if (result.success) {
+              successCount += result.successCount || 0;
+              sentCount += result.sentCount || 0;
+              errorCount += result.errorCount || 0;
+              hasSuccess = true;
+            }
+          }
+          
+          // Restore original size
+          if (tileElement && originalSize) {
+            tileElement.style.width = originalSize.width;
+            tileElement.style.minWidth = originalSize.minWidth;
+            tileElement.style.height = originalSize.height;
+            tileElement.style.minHeight = originalSize.minHeight;
+            await new Promise(resolve => setTimeout(resolve, 200));
+          }
+          
+          // Send progress: result
+          if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+            if (result && result.success) {
+              window.snapify.sendPhotoSendProgress({
+                type: 'success',
+                webviewId: webviewId,
+                webviewTitle: webviewTitle,
+                webviewIndex: wvIndex,
+                result: result
+              });
+              console.log(`Successfully completed auto photo send in ${webviewTitle}`);
+            } else {
+              window.snapify.sendPhotoSendProgress({
+                type: 'error',
+                webviewId: webviewId,
+                webviewTitle: webviewTitle,
+                webviewIndex: wvIndex,
+                error: result?.error || 'Unknown error'
+              });
+              console.error(`Failed to complete auto photo send in ${webviewTitle}:`, result?.error || 'Unknown error');
+            }
+          }
+          
+          // Wait between webviews
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        } catch (error) {
+          errorCount++;
+          
+          // Restore original size on error
+          if (tileElement && originalSize) {
+            tileElement.style.width = originalSize.width;
+            tileElement.style.minWidth = originalSize.minWidth;
+            tileElement.style.height = originalSize.height;
+            tileElement.style.minHeight = originalSize.minHeight;
+          }
+          
+          // Send progress: error
+          if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+            window.snapify.sendPhotoSendProgress({
+              type: 'error',
+              webviewId: wv.getAttribute('data-id'),
+              webviewTitle: wv.getAttribute('data-title') || `Webview ${wv.getAttribute('data-id')}`,
+              webviewIndex: wvIndex,
+              error: error.message || String(error)
+            });
+          }
+          console.error(`Error during auto photo send for webview:`, error);
+        }
+      }
+      
+      // Send progress: finished with aggregated results
+      if (window.snapify && typeof window.snapify.sendPhotoSendProgress === 'function') {
+        // Simplified message showing only success count
+        const finalMessage = sentCount > 0 
+          ? `Successfully sent photos to ${sentCount} friend${sentCount !== 1 ? 's' : ''}!`
+          : 'No photos were sent. Please check your connection and try again.';
+        
+        window.snapify.sendPhotoSendProgress({ 
+          type: 'finished',
+          result: {
+            success: hasSuccess,
+            totalFriends: totalFriends,
+            successCount: successCount,
+            sentCount: sentCount,
+            errorCount: errorCount,
+            webviewCount: loggedInWebviews.length,
+            message: finalMessage
+          }
+        });
+        
+        // Display final result message using toast
+        if (sentCount > 0) {
+          showToast(finalMessage, 'success');
+        } else if (errorCount > 0) {
+          showToast(finalMessage, 'error');
+        } else {
+          showToast(finalMessage, 'info');
+        }
+      }
+      
+      console.log('Finished auto photo send workflow');
+      console.log('Final Results:', {
+        totalFriends,
+        sentCount,
+        successCount,
+        errorCount,
+        webviewCount: loggedInWebviews.length
+      });
+    });
+  }
+}
+
 setupAddFriendsListener();
 setupSendMessagesListener();
+setupPhotoSendListener();
 
 // Update footer time display
 function updateFooterTime() {

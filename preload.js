@@ -76,4 +76,15 @@ contextBridge.exposeInMainWorld('snapify', {
   sendMessageProgress: (data) => {
     ipcRenderer.send('snapify:send-message-progress', data);
   },
+  getPhotoSendScript: () => ipcRenderer.invoke('snapify:getPhotoSendScript'),
+  requestPhotoSend: (delayMs) => ipcRenderer.send('snapify:request-photo-send', delayMs),
+  onPhotoSendRequest: (callback) => {
+    ipcRenderer.on('snapify:photo-send-request', (event, delayMs, imageBase64) => callback(delayMs, imageBase64));
+  },
+  onPhotoSendProgress: (callback) => {
+    ipcRenderer.on('snapify:photo-send-progress', (event, data) => callback(data));
+  },
+  sendPhotoSendProgress: (data) => {
+    ipcRenderer.send('snapify:photo-send-progress', data);
+  },
 });
