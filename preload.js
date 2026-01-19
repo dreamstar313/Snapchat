@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('snapify', {
   getProxyConfigs: () => ipcRenderer.invoke('snapify:get-proxy-configs'),
   setProxyConfigs: (configs) => ipcRenderer.invoke('snapify:set-proxy-configs', configs),
   pickProxyFile: () => ipcRenderer.invoke('snapify:pick-proxy-file'),
+  applyProxies: (count, configs) => ipcRenderer.invoke('snapify:apply-proxies'),
   applyProxiesToActiveTiles: () => ipcRenderer.invoke('snapify:apply-proxies-to-active-tiles'),
   proxyWindowAction: (action) => ipcRenderer.invoke('snapify:proxy-window-action', action),
 

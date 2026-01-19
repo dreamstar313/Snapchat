@@ -4,6 +4,10 @@
   --panel2:#1d2024;
   --yellow:#FFFC00;
   --yellow-hover:#f5f500;
+  --yellow-light:#FFFFCC; /* Light yellow for top header */
+  --yellow-medium:#FFE600; /* Little dark yellow for tool header buttons */
+  --yellow-dark:#B8860B; /* So dark yellow for footer */
+  --yellow-darker:#CCCC00; /* More dark yellow for scrollbars and text */
   --text:#ffffff;
   --text-secondary:#cccccc;
   --muted:#aaaaaa;
@@ -31,6 +35,27 @@ body{
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* ===== Custom Scrollbar ===== */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track {
+  background: #2a2d32;
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--yellow-darker);
+  border-radius: 6px;
+  border: 2px solid #2a2d32;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--yellow-dark);
 }
 
 .topbar{
@@ -145,8 +170,8 @@ body{
 }
 
 .chatInputWrapper:focus-within{
-  border-color: var(--yellow);
-  box-shadow: 0 0 0 3px rgba(255, 252, 0, 0.15);
+  border-color: var(--yellow-medium);
+  box-shadow: 0 0 0 3px rgba(255, 230, 0, 0.15);
 }
 
 .chatInput{
@@ -207,7 +232,7 @@ body{
   height: 36px;
   border-radius: 50%;
   border: none;
-  background: var(--yellow);
+  background: var(--yellow-medium);
   color: #000000;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -215,7 +240,9 @@ body{
 }
 
 .sendButton:hover:not(:disabled){
-  background: var(--yellow-hover);
+  background: #000000;
+  border: 1px solid var(--yellow-medium);
+  color: #ffffff;
   transform: scale(1.05);
   box-shadow: 0 4px 12px var(--shadow);
 }
@@ -287,7 +314,7 @@ body{
 .delayValue{
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 14px;
-  color: var(--yellow);
+  color: var(--yellow-darker);
   font-weight: 600;
 }
 
@@ -312,7 +339,7 @@ body{
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--yellow);
+  background: var(--yellow-medium);
   border: 2px solid #000000;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -320,7 +347,7 @@ body{
 }
 
 .slider::-webkit-slider-thumb:hover{
-  background: var(--yellow-hover);
+  background: var(--yellow-darker);
   transform: scale(1.1);
   box-shadow: 0 4px 12px var(--shadow);
 }
@@ -329,7 +356,7 @@ body{
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--yellow);
+  background: var(--yellow-medium);
   border: 2px solid #000000;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -337,7 +364,7 @@ body{
 }
 
 .slider::-moz-range-thumb:hover{
-  background: var(--yellow-hover);
+  background: var(--yellow-darker);
   transform: scale(1.1);
   box-shadow: 0 4px 12px var(--shadow);
 }
@@ -380,13 +407,15 @@ body{
 }
 
 .btnPrimary{
-  background: var(--yellow);
+  background: var(--yellow-medium);
   color: #000000;
   box-shadow: 0 2px 8px var(--shadow);
 }
 
 .btnPrimary:hover:not(:disabled){
-  background: var(--yellow-hover);
+  background: #000000;
+  border: 1px solid var(--yellow-medium);
+  color: #ffffff;
   transform: translateY(-1px);
   box-shadow: 0 4px 12px var(--shadow);
 }
@@ -557,7 +586,7 @@ body{
 }
 
 .toast-info {
-  border-left: 4px solid var(--yellow);
+  border-left: 4px solid var(--yellow-medium);
 }
 
 @keyframes toastSlideIn {
