@@ -82,7 +82,6 @@ function topbar(){
     loggedInfo,
     el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Refresh Status"]),
     el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Add Friends"]),
-    el("button", { class: "btn", onclick: () => window.snapify.openSendWindow() }, ["Send Messages"]),
     el("button", { class: "btn", onclick: startAutoPhotoSend }, ["Auto Photo Send"]),
     el("button", { class: "btn", onclick: () => window.snapify.openProxyWindow(state.count || 1) }, ["Proxy Settings"]),
   ]);
@@ -664,172 +663,6 @@ function setupAddFriendsListener() {
   }
 }
 
-// Listen for send messages requests from friends window
-function setupSendMessagesListener() {
-  if (!window.snapify) {
-    // Retry after a short delay if snapify isn't ready yet
-    setTimeout(setupSendMessagesListener, 100);
-    return;
-  }
-  
-  // Set up listener for send messages requests
-  if (window.snapify.onSendMessagesRequest) {
-    window.snapify.onSendMessagesRequest(async (messageText, imageFiles, delayMs) => {
-      if (!messageText && (!imageFiles || imageFiles.length === 0)) return;
-      
-      // Get the send message script
-      const script = await window.snapify.getSendMessageScript().catch(() => null);
-      if (!script) {
-        console.error('Failed to get send message script');
-        return;
-      }
-      
-      // Get all active webviews
-      const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
-      if (allWebviews.length === 0) {
-        console.warn('No webviews found');
-        return;
-      }
-      
-      // Filter to only logged-in webviews
-      const loggedInWebviews = [];
-      for (const wv of allWebviews) {
-        const isLoggedIn = await isWebviewLoggedIn(wv);
-        if (isLoggedIn) {
-          loggedInWebviews.push(wv);
-        }
-      }
-      
-      if (loggedInWebviews.length === 0) {
-        console.warn('No logged-in webviews found. Please log in to at least one webview before sending messages.');
-        if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
-          window.snapify.sendMessageProgress({ 
-            type: 'finished',
-            error: 'No logged-in webviews found'
-          });
-        }
-        return;
-      }
-      
-      console.log(`Found ${loggedInWebviews.length} logged-in webview(s). Sending messages.`);
-      
-      // Send progress: started
-      if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
-        window.snapify.sendMessageProgress({ 
-          type: 'started', 
-          webviewCount: loggedInWebviews.length 
-        });
-      }
-      
-      // Aggregate results from all webviews
-      let totalFriends = 0;
-      let successCount = 0;
-      let errorCount = 0;
-      let hasSuccess = false;
-      
-      // Send messages to each logged-in webview sequentially
-      for (let wvIndex = 0; wvIndex < loggedInWebviews.length; wvIndex++) {
-        const wv = loggedInWebviews[wvIndex];
-        try {
-          const webviewId = wv.getAttribute('data-id');
-          const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
-          
-          // Send progress: processing
-          if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
-            window.snapify.sendMessageProgress({
-              type: 'processing',
-              webviewId: webviewId,
-              webviewTitle: webviewTitle,
-              webviewIndex: wvIndex
-            });
-          }
-          
-          console.log(`Sending messages to webview ${webviewId}...`);
-          
-          // Prepare imageFilesBase64 array - need to pass base64 strings
-          const imageFilesBase64 = imageFiles || [];
-          
-          // Escape messageText for JavaScript
-          const escapedMessageText = (messageText || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r');
-          
-          // Convert imageFilesBase64 to JSON string - JSON.stringify already handles escaping
-          const imageFilesJson = JSON.stringify(imageFilesBase64 || []);
-          
-          // Execute the script in the webview - pass imageFilesJson as a JSON string that will be parsed
-          // We need to escape the JSON string properly for injection
-          const imageFilesJsonEscaped = imageFilesJson.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\${/g, '\\${');
-          
-          // Execute the script - the script will receive the JSON string and parse it
-          const result = await wv.executeJavaScript(`(${script})("${escapedMessageText}", JSON.parse('${imageFilesJsonEscaped.replace(/'/g, "\\'")}'), ${delayMs || 0})`);
-          console.log(result,'result');
-          // Aggregate results
-          if (result) {
-            totalFriends += result.totalFriends || 0;
-            if (result.success) {
-              successCount += result.successCount || 0;
-              errorCount += result.errorCount || 0;
-              hasSuccess = true;
-            }
-          }
-          
-          // Send progress: result
-          if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
-            if (result && result.success) {
-              window.snapify.sendMessageProgress({
-                type: 'success',
-                webviewId: webviewId,
-                webviewTitle: webviewTitle,
-                webviewIndex: wvIndex,
-                result: result
-              });
-              console.log(`Successfully sent messages in ${webviewTitle}`);
-            } else {
-              window.snapify.sendMessageProgress({
-                type: 'error',
-                webviewId: webviewId,
-                webviewTitle: webviewTitle,
-                webviewIndex: wvIndex,
-                error: result?.error || 'Unknown error'
-              });
-              console.error(`Failed to send messages in ${webviewTitle}:`, result?.error || 'Unknown error');
-            }
-          }
-          
-          // Wait between webviews
-          await new Promise(resolve => setTimeout(resolve, 1000));
-        } catch (error) {
-          errorCount++;
-          // Send progress: error
-          if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
-            window.snapify.sendMessageProgress({
-              type: 'error',
-              webviewId: wv.getAttribute('data-id'),
-              webviewTitle: wv.getAttribute('data-title') || `Webview ${wv.getAttribute('data-id')}`,
-              webviewIndex: wvIndex,
-              error: error.message || String(error)
-            });
-          }
-          console.error(`Error sending messages to webview:`, error);
-        }
-      }
-      
-      // Send progress: finished with aggregated results
-      if (window.snapify && typeof window.snapify.sendMessageProgress === 'function') {
-        window.snapify.sendMessageProgress({ 
-          type: 'finished',
-          result: {
-            success: hasSuccess,
-            totalFriends: totalFriends,
-            successCount: successCount,
-            errorCount: errorCount
-          }
-        });
-      }
-      
-      console.log('Finished sending messages');
-    });
-  }
-}
 
 // Start auto photo send workflow
 async function startAutoPhotoSend() {
@@ -1081,7 +914,6 @@ function setupPhotoSendListener() {
 }
 
 setupAddFriendsListener();
-setupSendMessagesListener();
 setupPhotoSendListener();
 
 // Update footer time display

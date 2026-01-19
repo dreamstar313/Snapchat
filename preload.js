@@ -42,13 +42,9 @@ contextBridge.exposeInMainWorld('snapify', {
   // Friends window (separate from Scores)
   openFriendsWindow: () => ipcRenderer.invoke('snapify:open-friends'),
   friendsWindowAction: (action) => ipcRenderer.invoke('snapify:friends-window-action', action),
-  // Send window
-  openSendWindow: () => ipcRenderer.invoke('snapify:open-send'),
-  sendWindowAction: (action) => ipcRenderer.invoke('snapify:send-window-action', action),
   friendsAdd: (usernames) => ipcRenderer.invoke('snapify:friends-add', usernames),
   getAddFriendScript: () => ipcRenderer.invoke('snapify:getAddFriendScript'),
   autoAddFriend: (webviewId, username, delayMs) => ipcRenderer.invoke('snapify:auto-add-friend', webviewId, username, delayMs),
-  getSendMessageScript: () => ipcRenderer.invoke('snapify:getSendMessageScript'),
   getWebviews: () => ipcRenderer.invoke('snapify:get-webviews'),
   onWebviewList: (callback) => {
     ipcRenderer.on('snapify:webview-list', (event, webviews) => callback(webviews));
@@ -65,16 +61,6 @@ contextBridge.exposeInMainWorld('snapify', {
   },
   sendAddFriendProgress: (data) => {
     ipcRenderer.send('snapify:add-friend-progress', data);
-  },
-  requestSendMessages: (messageText, imageFiles, delayMs) => ipcRenderer.send('snapify:request-send-messages', messageText, imageFiles, delayMs),
-  onSendMessagesRequest: (callback) => {
-    ipcRenderer.on('snapify:send-messages-request', (event, messageText, imageFiles, delayMs) => callback(messageText, imageFiles, delayMs));
-  },
-  onSendMessageProgress: (callback) => {
-    ipcRenderer.on('snapify:send-message-progress', (event, data) => callback(data));
-  },
-  sendMessageProgress: (data) => {
-    ipcRenderer.send('snapify:send-message-progress', data);
   },
   getPhotoSendScript: () => ipcRenderer.invoke('snapify:getPhotoSendScript'),
   requestPhotoSend: (delayMs) => ipcRenderer.send('snapify:request-photo-send', delayMs),
