@@ -8,9 +8,11 @@ const { AUTO_PHOTO_SEND_SCRIPT } = require("./auto-photo-send.js");
 
 // --- Snapify runtime state (in-memory only; resets on app exit) ---
 let proxyWin = null;
+let friendsWin = null;
 let delayMs = 0;
 let sessionCount = 1;
 let proxyConfigs = {}; // { "1": { raw, proxyRules, username, password }, ... }
+let friendsList = []; // Store friends list to persist across window closes
 // ---------------------------------------------------------------
 
 // Allow <webview>
@@ -329,7 +331,13 @@ ipcMain.handle("snapify:open-scores", async () => {
 
 ipcMain.handle("snapify:open-friends", async () => {
   try {
-    const win = new BrowserWindow({
+    if (friendsWin && !friendsWin.isDestroyed()) {
+      // Window already exists, just focus it
+      friendsWin.focus();
+      return true;
+    }
+
+    friendsWin = new BrowserWindow({
       width: 900,
       height: 600,
       frame: false,
@@ -345,7 +353,12 @@ ipcMain.handle("snapify:open-friends", async () => {
         sandbox: false,
       }
     });
-    await win.loadFile(path.join(__dirname, "renderer", "friends.html"));
+
+    friendsWin.on("closed", () => {
+      friendsWin = null;
+    });
+
+    await friendsWin.loadFile(path.join(__dirname, "renderer", "friends.html"));
     return true;
   } catch (e) {
     console.error(e);
@@ -408,43 +421,51 @@ const AUTO_ADD_FRIEND_SCRIPT = `
   const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   
   try {
-    // Step 1: Find and click the button to show search user (View friend requests button)
-    // Try multiple selector strategies
-    let searchButton = document.querySelector('button[title="View friend requests"]');
-    if (!searchButton) {
-      // Try with classes
-      searchButton = document.querySelector('button.kwuI_.eKaL7.Bnaur.zUzvu[title="View friend requests"]');
-    }
-    if (!searchButton) {
-      // Try just finding button with the classes
-      const buttons = document.querySelectorAll('button.kwuI_');
-      for (const btn of buttons) {
-        if (btn.title === 'View friend requests' || btn.getAttribute('title') === 'View friend requests') {
-          searchButton = btn;
-          break;
+    // Step 1: Check if modal is already open
+    let modal = document.querySelector('div.JB8Z3');
+    const isModalOpen = modal && modal.offsetParent !== null;
+    
+    // Step 2: Only click button if modal is not open
+    if (!isModalOpen) {
+      // Find and click the button to show search user (View friend requests button)
+      // Try multiple selector strategies
+      let searchButton = document.querySelector('button[title="View friend requests"]');
+      if (!searchButton) {
+        // Try with classes
+        searchButton = document.querySelector('button.kwuI_.eKaL7.Bnaur.zUzvu[title="View friend requests"]');
+      }
+      if (!searchButton) {
+        // Try just finding button with the classes
+        const buttons = document.querySelectorAll('button.kwuI_');
+        for (const btn of buttons) {
+          if (btn.title === 'View friend requests' || btn.getAttribute('title') === 'View friend requests') {
+            searchButton = btn;
+            break;
+          }
         }
       }
-    }
-    if (!searchButton) {
-      return { success: false, error: 'Search button not found' };
+      if (!searchButton) {
+        return { success: false, error: 'Search button not found' };
+      }
+      
+      searchButton.click();
+      await delay(500 + delayMs);
+      
+      // Wait for add friend modal to appear
+      modal = null;
+      for (let i = 0; i < 20; i++) {
+        modal = document.querySelector('div.JB8Z3');
+        if (modal && modal.offsetParent !== null) break;
+        await delay(100);
+      }
     }
     
-    searchButton.click();
-    await delay(500 + delayMs);
-    
-    // Step 2: Wait for add friend modal to appear
-    let modal = null;
-    for (let i = 0; i < 20; i++) {
-      modal = document.querySelector('div.JB8Z3');
-      if (modal && modal.offsetParent !== null) break;
-      await delay(100);
-    }
-    
+    // Step 3: Verify modal is open
     if (!modal || modal.offsetParent === null) {
       return { success: false, error: 'Add friend modal not found' };
     }
     
-    // Step 3: Find search input and enter username
+    // Step 4: Find search input and enter username
     const searchInput = modal.querySelector('input.dmsdi[type="text"][role="searchbox"]');
     if (!searchInput) {
       return { success: false, error: 'Search input not found' };
@@ -520,7 +541,7 @@ const AUTO_ADD_FRIEND_SCRIPT = `
       element.dispatchEvent(keyupEvent);
     };
     
-    // Clear the input field first
+    // Clear the input field first - use multiple methods to ensure it's cleared
     searchInput.focus();
     searchInput.click(); // Ensure input is active
     await delay(150);
@@ -531,14 +552,66 @@ const AUTO_ADD_FRIEND_SCRIPT = `
       await delay(100);
     }
     
-    // Clear using React-compatible method
+    // Method 1: Select all and delete (most reliable for clearing)
+    searchInput.select();
+    await delay(50);
+    
+    // Simulate Ctrl+A (Select All) to ensure everything is selected
+    const selectAllEvent = new KeyboardEvent('keydown', {
+      key: 'a',
+      code: 'KeyA',
+      keyCode: 65,
+      which: 65,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true
+    });
+    searchInput.dispatchEvent(selectAllEvent);
+    await delay(50);
+    
+    // Simulate Delete key to clear selected text
+    const deleteEvent = new KeyboardEvent('keydown', {
+      key: 'Delete',
+      code: 'Delete',
+      keyCode: 46,
+      which: 46,
+      bubbles: true,
+      cancelable: true
+    });
+    searchInput.dispatchEvent(deleteEvent);
+    await delay(50);
+    
+    // Method 2: Clear using React-compatible method (backup)
     setReactInputValue(searchInput, '');
-    await delay(200);
+    await delay(100);
+    
+    // Method 3: Triple-click to select all, then delete (another backup)
+    searchInput.click();
+    await delay(50);
+    searchInput.click();
+    await delay(50);
+    searchInput.click();
+    await delay(50);
+    setReactInputValue(searchInput, '');
+    await delay(100);
+    
+    // Verify the input is actually empty
+    if (searchInput.value && searchInput.value.length > 0) {
+      // Force clear by setting empty value multiple times
+      for (let i = 0; i < 3; i++) {
+        setReactInputValue(searchInput, '');
+        await delay(50);
+      }
+    }
     
     // Ensure input stays focused
     if (document.activeElement !== searchInput) {
       searchInput.focus();
+      await delay(100);
     }
+    
+    // Wait a bit to ensure the input is fully cleared and UI is ready
+    await delay(200);
     
     // Try multiple approaches to ensure React recognizes the input
     
@@ -620,7 +693,7 @@ const AUTO_ADD_FRIEND_SCRIPT = `
     // Wait for search to complete (React might debounce)
     await delay(800);
     
-    // Step 4: Find friend list and wait for it to appear
+    // Step 5: Find friend list and wait for it to appear
     let friendList = null;
     for (let i = 0; i < 30; i++) {
       friendList = modal.querySelector('div.ReactVirtualized__Grid.ReactVirtualized__List.buksD[role="list"]');
@@ -632,7 +705,7 @@ const AUTO_ADD_FRIEND_SCRIPT = `
       return { success: false, error: 'Friend list not found' };
     }
     
-    // Step 5: Wait for friend items to appear and find matching user by nickname and username
+    // Step 6: Wait for friend items to appear and find matching user by nickname and username
     let targetFriendItem = null;
     let foundUsers = [];
     
@@ -745,7 +818,7 @@ const AUTO_ADD_FRIEND_SCRIPT = `
       await delay(150);
     }
     
-    // Step 6: Find the correct user
+    // Step 7: Find the correct user
     // Priority: Exact username match first, then prefer nickname match if multiple exact username matches
     let correctUser = null;
     
@@ -784,7 +857,7 @@ const AUTO_ADD_FRIEND_SCRIPT = `
     
     targetFriendItem = correctUser.item;
     
-    // Step 7: Check if user is already added
+    // Step 8: Check if user is already added
     const addButtonContainer = targetFriendItem.querySelector('div.sGsBQ');
     if (!addButtonContainer) {
       return { success: false, status: 'error', error: 'Add button container not found' };
@@ -813,7 +886,7 @@ const AUTO_ADD_FRIEND_SCRIPT = `
       };
     }
     
-    // Step 8: Click the add button
+    // Step 9: Click the add button
     addButton.click();
     await delay(300 + delayMs);
     
@@ -879,8 +952,30 @@ ipcMain.on("snapify:add-friend-progress", (event, data) => {
 });
 
 
+// Get friends list from friends window
+ipcMain.handle("snapify:get-friends-list", async () => {
+  try {
+    if (!friendsWin || friendsWin.isDestroyed()) {
+      return [];
+    }
+    // Request friends list from friends window
+    const friendsList = await friendsWin.webContents.executeJavaScript(`
+      (() => {
+        if (typeof usernames !== 'undefined' && Array.isArray(usernames)) {
+          return usernames;
+        }
+        return [];
+      })()
+    `);
+    return friendsList || [];
+  } catch (e) {
+    console.error('Error getting friends list:', e);
+    return [];
+  }
+});
+
 // Handle request to auto photo send - broadcast to main window
-ipcMain.on("snapify:request-photo-send", async (event, delayMs) => {
+ipcMain.on("snapify:request-photo-send", async (event, delayMs, selectedFriends) => {
   // Read all image files from assets directory and convert to base64 array
   const imagesBase64 = [];
   try {
@@ -921,7 +1016,7 @@ ipcMain.on("snapify:request-photo-send", async (event, delayMs) => {
   const allWindows = BrowserWindow.getAllWindows();
   for (const win of allWindows) {
     if (win && !win.isDestroyed()) {
-      win.webContents.send('snapify:photo-send-request', delayMs, imagesBase64);
+      win.webContents.send('snapify:photo-send-request', delayMs, imagesBase64, selectedFriends || null);
     }
   }
 });
@@ -1067,6 +1162,18 @@ ipcMain.handle("snapify:get-delay", async () => delayMs);
 ipcMain.handle("snapify:set-delay", async (e, ms) => {
   delayMs = Math.max(0, Math.min(15, Number(ms) || 0));
   return delayMs;
+});
+
+ipcMain.handle("snapify:get-friends-list-storage", async () => {
+  return friendsList || [];
+});
+
+ipcMain.handle("snapify:set-friends-list-storage", async (e, usernames) => {
+  if (Array.isArray(usernames)) {
+    friendsList = usernames;
+    return true;
+  }
+  return false;
 });
 
 

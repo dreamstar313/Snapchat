@@ -664,8 +664,167 @@ function setupAddFriendsListener() {
 }
 
 
-// Start auto photo send workflow
-async function startAutoPhotoSend() {
+// Friend selection modal state
+let friendSelectionModal = null;
+let selectedFriends = [];
+
+// Show friend selection modal
+async function showFriendSelectionModal() {
+  // Get friends list from storage (loaded users)
+  const friendsList = await window.snapify.getFriendsListStorage().catch(() => []);
+  
+  if (friendsList.length === 0) {
+    showToast('No friends found. Please load friends from the Add Friends window first.', 'error');
+    return;
+  }
+
+  // Select all friends by default
+  selectedFriends = [...friendsList];
+
+  // Create modal overlay
+  const overlay = el("div", { 
+    class: "friend-selection-overlay",
+    onclick: (e) => {
+      if (e.target === overlay) {
+        closeFriendSelectionModal();
+      }
+    }
+  });
+
+  // Create modal content
+  const modal = el("div", { class: "friend-selection-modal" });
+  
+  // Header
+  const header = el("div", { class: "friend-selection-header" }, [
+    el("div", { class: "friend-selection-title" }, ["Select Friends to Send Photos"]),
+    el("button", { 
+      class: "friend-selection-close",
+      onclick: closeFriendSelectionModal
+    }, ["×"])
+  ]);
+
+  // Search bar
+  const searchContainer = el("div", { class: "friend-selection-search" }, [
+    el("input", { 
+      type: "text",
+      class: "friend-selection-search-input",
+      placeholder: "Search friends...",
+      oninput: (e) => filterFriends(e.target.value)
+    })
+  ]);
+
+  // Friends list container
+  const friendsListContainer = el("div", { class: "friend-selection-list" });
+  
+  // Render friends list
+  function renderFriendsList(filterText = '') {
+    friendsListContainer.innerHTML = '';
+    const filtered = friendsList.filter(friend => 
+      !filterText || friend.toLowerCase().includes(filterText.toLowerCase())
+    );
+    
+    if (filtered.length === 0) {
+      friendsListContainer.appendChild(
+        el("div", { class: "friend-selection-empty" }, ["No friends found"])
+      );
+      return;
+    }
+
+    filtered.forEach(friend => {
+      const isSelected = selectedFriends.includes(friend);
+      const checkbox = el("input", {
+        type: "checkbox",
+        class: "friend-selection-checkbox",
+        onchange: (e) => {
+          if (e.target.checked) {
+            if (!selectedFriends.includes(friend)) {
+              selectedFriends.push(friend);
+            }
+          } else {
+            selectedFriends = selectedFriends.filter(f => f !== friend);
+          }
+          updateSendButton();
+        }
+      });
+      // Set checked property directly (not just attribute)
+      checkbox.checked = isSelected;
+      
+      const friendItem = el("div", { class: "friend-selection-item" }, [
+        el("label", { class: "friend-selection-checkbox-label" }, [
+          checkbox,
+          el("span", { class: "friend-selection-name" }, [friend])
+        ])
+      ]);
+      friendsListContainer.appendChild(friendItem);
+    });
+  }
+
+  // Filter function
+  function filterFriends(filterText) {
+    renderFriendsList(filterText);
+  }
+
+  // Footer with buttons
+  const footer = el("div", { class: "friend-selection-footer" }, [
+    el("button", {
+      class: "btn friend-selection-cancel",
+      onclick: closeFriendSelectionModal
+    }, ["Cancel"]),
+    el("button", {
+      class: "btn friend-selection-send",
+      id: "friendSelectionSendBtn",
+      onclick: () => {
+        if (selectedFriends.length === 0) {
+          showToast('Please select at least one friend', 'error');
+          return;
+        }
+        closeFriendSelectionModal();
+        proceedWithPhotoSend(selectedFriends);
+      }
+    }, ["Send"])
+  ]);
+
+  function updateSendButton() {
+    const sendBtn = document.getElementById('friendSelectionSendBtn');
+    if (sendBtn) {
+      sendBtn.textContent = selectedFriends.length > 0 
+        ? `Send (${selectedFriends.length})` 
+        : 'Send';
+      sendBtn.disabled = selectedFriends.length === 0;
+    }
+  }
+
+  // Assemble modal
+  modal.appendChild(header);
+  modal.appendChild(searchContainer);
+  modal.appendChild(friendsListContainer);
+  modal.appendChild(footer);
+  overlay.appendChild(modal);
+  
+  // Add to DOM
+  document.body.appendChild(overlay);
+  friendSelectionModal = overlay;
+  
+  // Initial render
+  renderFriendsList();
+  updateSendButton();
+  
+  // Focus search input
+  setTimeout(() => {
+    const searchInput = modal.querySelector('.friend-selection-search-input');
+    if (searchInput) searchInput.focus();
+  }, 100);
+}
+
+function closeFriendSelectionModal() {
+  if (friendSelectionModal) {
+    friendSelectionModal.remove();
+    friendSelectionModal = null;
+  }
+  selectedFriends = [];
+}
+
+async function proceedWithPhotoSend(selectedFriends) {
   if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
     console.warn('Cannot start auto photo send: not in main stage or no tiles');
     return;
@@ -674,8 +833,19 @@ async function startAutoPhotoSend() {
   // Get delay setting
   const delayMs = await window.snapify.getDelayMs().catch(() => 0);
   
-  // Request photo send workflow
-  window.snapify.requestPhotoSend(delayMs);
+  // Request photo send workflow with selected friends
+  window.snapify.requestPhotoSend(delayMs, selectedFriends);
+}
+
+// Start auto photo send workflow
+async function startAutoPhotoSend() {
+  if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
+    console.warn('Cannot start auto photo send: not in main stage or no tiles');
+    return;
+  }
+
+  // Show friend selection modal
+  await showFriendSelectionModal();
 }
 
 // Listen for photo send requests
@@ -686,7 +856,7 @@ function setupPhotoSendListener() {
   }
   
   if (window.snapify.onPhotoSendRequest) {
-    window.snapify.onPhotoSendRequest(async (delayMs, imagesBase64) => {
+    window.snapify.onPhotoSendRequest(async (delayMs, imagesBase64, selectedFriends) => {
       const script = await window.snapify.getPhotoSendScript().catch(() => null);
       if (!script) {
         console.error('Failed to get photo send script');
@@ -771,7 +941,11 @@ function setupPhotoSendListener() {
             ? JSON.stringify(imagesBase64) 
             : '[]';
           
-          const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imagesBase64Json})`);
+          const selectedFriendsJson = selectedFriends && Array.isArray(selectedFriends) && selectedFriends.length > 0
+            ? JSON.stringify(selectedFriends)
+            : 'null';
+          
+          const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imagesBase64Json}, ${selectedFriendsJson})`);
           
           if (result?.success) {
             sentCount += result.sentCount || 0;

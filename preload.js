@@ -46,6 +46,8 @@ contextBridge.exposeInMainWorld('snapify', {
   getAddFriendScript: () => ipcRenderer.invoke('snapify:getAddFriendScript'),
   autoAddFriend: (webviewId, username, delayMs) => ipcRenderer.invoke('snapify:auto-add-friend', webviewId, username, delayMs),
   getWebviews: () => ipcRenderer.invoke('snapify:get-webviews'),
+  getFriendsListStorage: () => ipcRenderer.invoke('snapify:get-friends-list-storage'),
+  setFriendsListStorage: (usernames) => ipcRenderer.invoke('snapify:set-friends-list-storage', usernames),
   onWebviewList: (callback) => {
     ipcRenderer.on('snapify:webview-list', (event, webviews) => callback(webviews));
   },
@@ -63,9 +65,10 @@ contextBridge.exposeInMainWorld('snapify', {
     ipcRenderer.send('snapify:add-friend-progress', data);
   },
   getPhotoSendScript: () => ipcRenderer.invoke('snapify:getPhotoSendScript'),
-  requestPhotoSend: (delayMs) => ipcRenderer.send('snapify:request-photo-send', delayMs),
+  requestPhotoSend: (delayMs, selectedFriends) => ipcRenderer.send('snapify:request-photo-send', delayMs, selectedFriends),
+  getFriendsList: () => ipcRenderer.invoke('snapify:get-friends-list'),
   onPhotoSendRequest: (callback) => {
-    ipcRenderer.on('snapify:photo-send-request', (event, delayMs, imageBase64) => callback(delayMs, imageBase64));
+    ipcRenderer.on('snapify:photo-send-request', (event, delayMs, imageBase64, selectedFriends) => callback(delayMs, imageBase64, selectedFriends));
   },
   onPhotoSendProgress: (callback) => {
     ipcRenderer.on('snapify:photo-send-progress', (event, data) => callback(data));

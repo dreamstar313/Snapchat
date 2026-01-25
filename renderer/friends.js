@@ -1,4 +1,4 @@
-// Friends window: in-memory only (no persistence)
+// Friends window: persists usernames across window closes
 const MAX_USERS = 15;
 let usernames = [];
 // Track status for each username/webview combination
@@ -413,15 +413,31 @@ async function loadFile() {
   friendStatus = {};
   
   usernames = parseTextFile(res.content);
+  
+  // Save to persistent storage
+  if (window.snapify && typeof window.snapify.setFriendsListStorage === 'function') {
+    await window.snapify.setFriendsListStorage(usernames).catch(err => {
+      console.warn('Failed to save friends list:', err);
+    });
+  }
+  
   setMeta();
   updateButtonStates();
   updateCanvasHeight();
   drawChart();
 }
 
-function clearAll() {
+async function clearAll() {
   usernames = [];
   friendStatus = {};
+  
+  // Save to persistent storage
+  if (window.snapify && typeof window.snapify.setFriendsListStorage === 'function') {
+    await window.snapify.setFriendsListStorage(usernames).catch(err => {
+      console.warn('Failed to save friends list:', err);
+    });
+  }
+  
   setMeta();
   updateButtonStates();
   updateCanvasHeight();
@@ -617,8 +633,23 @@ function setupProgressListener() {
   }
 }
 
+// Load usernames from persistent storage
+async function loadFriendsListFromStorage() {
+  if (window.snapify && typeof window.snapify.getFriendsListStorage === 'function') {
+    try {
+      const savedUsernames = await window.snapify.getFriendsListStorage();
+      if (Array.isArray(savedUsernames) && savedUsernames.length > 0) {
+        usernames = savedUsernames;
+      }
+    } catch (err) {
+      console.warn('Failed to load friends list from storage:', err);
+    }
+  }
+}
+
 // Init
-loadDelaySetting().then(() => {
+loadDelaySetting().then(async () => {
+  await loadFriendsListFromStorage();
   setMeta();
   updateButtonStates();
   updateCanvasHeight();

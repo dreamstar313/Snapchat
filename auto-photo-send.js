@@ -3,7 +3,7 @@
 // It temporarily resizes the webview to > 850px so the camera modal displays in the webview
 
 const AUTO_PHOTO_SEND_SCRIPT = `
-(async function(delayMs, imagesBase64) {
+(async function(delayMs, imagesBase64, selectedFriends) {
   'use strict';
   
   const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -15,6 +15,71 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
     const randomIndex = Math.floor(Math.random() * imagesBase64.length);
     return imagesBase64[randomIndex];
+  };
+  
+  // Helper function to extract friend name from friend item
+  const getFriendName = (friendItem) => {
+    if (!friendItem) return null;
+    
+    // Try to find the friend name in various ways
+    // Look for span elements with friend names
+    const nameSpans = friendItem.querySelectorAll('span.nonIntl, span[class*="name"], span[class*="username"]');
+    for (const span of nameSpans) {
+      const text = (span.textContent || '').trim();
+      // Skip if it's "My AI" or "Team Snapchat"
+      if (text === 'My AI' || text === 'Team Snapchat') {
+        continue;
+      }
+      // Return the first meaningful text that's not empty
+      if (text && text.length > 0 && text.length < 100) {
+        return text;
+      }
+    }
+    
+    // Fallback: get all text and try to extract name
+    const itemText = (friendItem.textContent || '').trim();
+    if (itemText && !itemText.includes('My AI') && !itemText.includes('Team Snapchat')) {
+      // Try to get the first meaningful line
+      const lines = itemText.split(/\\n|\\r/).map(l => l.trim()).filter(l => l.length > 0);
+      if (lines.length > 0) {
+        return lines[0];
+      }
+    }
+    
+    return null;
+  };
+  
+  // Helper function to normalize name for matching (remove extra spaces, lowercase)
+  const normalizeName = (name) => {
+    if (!name) return '';
+    return name.toLowerCase().trim().replace(/\\s+/g, ' ');
+  };
+  
+  // Helper function to check if a friend name matches selected friends (case-insensitive)
+  const isFriendSelected = (friendName) => {
+    if (!selectedFriends || !Array.isArray(selectedFriends) || selectedFriends.length === 0) {
+      return true; // If no selection, send to all friends
+    }
+    
+    if (!friendName) return false;
+    
+    const friendNameNormalized = normalizeName(friendName);
+    return selectedFriends.some(selected => {
+      const selectedNormalized = normalizeName(selected);
+      // Exact match
+      if (friendNameNormalized === selectedNormalized) {
+        return true;
+      }
+      // Check if selected name is contained in friend name (for display names)
+      if (friendNameNormalized.includes(selectedNormalized)) {
+        return true;
+      }
+      // Check if friend name is contained in selected name (reverse case)
+      if (selectedNormalized.includes(friendNameNormalized)) {
+        return true;
+      }
+      return false;
+    });
   };
   
   try {
@@ -95,10 +160,18 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     };
     
     // Filter out AI friends and Team Snapchat
-    const nonAIFriends = friendItems.filter(item => !shouldSkipFriend(item));
+    let nonAIFriends = friendItems.filter(item => !shouldSkipFriend(item));
+    
+    // Filter by selected friends if provided
+    if (selectedFriends && Array.isArray(selectedFriends) && selectedFriends.length > 0) {
+      nonAIFriends = nonAIFriends.filter(item => {
+        const friendName = getFriendName(item);
+        return friendName && isFriendSelected(friendName);
+      });
+    }
     
     if (nonAIFriends.length === 0) {
-      return { success: false, error: 'No friends found in friend list (all friends appear to be AI or Team Snapchat)' };
+      return { success: false, error: 'No friends found matching the selection' };
     }
     
     let successCount = 0;
