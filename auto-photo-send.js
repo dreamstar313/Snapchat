@@ -210,7 +210,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     
     // Focus the input
     input.focus();
-          await delay(100);
+          await delay(10);
     
     // Set value
     input.value = value;
@@ -276,7 +276,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     // Camera view: <div class="G3Z4U Xg7U0">…</div>
     // Full path: #root > div.Fpg8t > div.Vbjsg.WJjwl > div > div > div
     let cameraView = null;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       // Try class-based selector first (more maintainable)
       cameraView = document.querySelector('div.G3Z4U.Xg7U0');
       // Fallback: try full path if class selector doesn't work
@@ -289,7 +289,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             break;
           }
         }
-            await delay(100);
+            await delay(30);
           }
     
     // If camera view doesn't exist, click any friend item to toggle it
@@ -297,33 +297,33 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       
       // Find friend list
       let friendList = null;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 20; i++) {
         friendList = document.querySelector('div.ReactVirtualized__Grid__innerScrollContainer[role="list"]');
         if (friendList) break;
-        await delay(100);
+        await delay(30);
       }
       
       if (friendList) {
         // Find any friend item
         // Friend item: <div role="listitem" style="height: 74px; left: 0px; position: absolute; top: 74px; width: 100%;">…</div>
         let friendItem = null;
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 20; i++) {
           const items = friendList.querySelectorAll('div[role="listitem"]');
           if (items.length > 0) {
             friendItem = items[0];
             break;
           }
-          await delay(100);
+          await delay(30);
         }
         
         if (friendItem) {
           friendItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          await delay(200);
+          await delay(50);
           performRealisticClick(friendItem);
-          await delay(500);
+          await delay(150);
           
           // Check again for camera view
-          for (let i = 0; i < 30; i++) {
+          for (let i = 0; i < 20; i++) {
             cameraView = document.querySelector('div.G3Z4U.Xg7U0');
             if (!cameraView) {
               cameraView = document.querySelector('#root > div.Fpg8t > div.Vbjsg.WJjwl > div > div > div.G3Z4U.Xg7U0');
@@ -334,7 +334,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
                 break;
               }
             }
-            await delay(100);
+            await delay(30);
           }
         }
       }
@@ -348,7 +348,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     // Open camera button: <button type="button" class="FBYjn gK0xL W5dIq"></button>
     // Full path: #root > div.Fpg8t > div.Vbjsg.WJjwl > div > div > div > div.L3KxA > div.IiObz.VvubJ > div > div > div > div > div > div > div > div > div > div > button.FBYjn.gK0xL.W5dIq
     let openCameraButton = null;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       // First, try to find button within the camera view section (more specific)
       if (cameraView) {
         openCameraButton = cameraView.querySelector('button.FBYjn.gK0xL.W5dIq');
@@ -371,7 +371,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       if (openCameraButton && openCameraButton.offsetParent !== null) {
         break;
       }
-      await delay(100);
+      await delay(30);
     }
     
     if (!openCameraButton || openCameraButton.offsetParent === null) {
@@ -379,13 +379,13 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
     
     openCameraButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    await delay(200);
+    await delay(30);
     performRealisticClick(openCameraButton);
-    await delay(1000 + delayMs);
+    await delay(100 + delayMs);
         
     // Wait for camera to load
     let cameraModal = null;
-        for (let i = 0; i < 50; i++) {
+        for (let i = 0; i < 20; i++) {
           cameraModal = document.querySelector('div.Nuu9e');
           if (cameraModal) {
             const style = window.getComputedStyle(cameraModal);
@@ -393,36 +393,39 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               break;
             }
           }
-          await delay(100);
+          await delay(30);
         }
         
     if (!cameraModal) {
       return { success: false, error: 'Camera modal did not appear' };
         }
         
-        // Wait for camera video stream to load
-        for (let i = 0; i < 30; i++) {
+        // Wait for camera video stream to load (reduced iterations and delay)
+        for (let i = 0; i < 15; i++) {
           const videoElements = cameraModal.querySelectorAll('video');
           if (videoElements.length > 0) {
+            let videoReady = false;
             for (const video of videoElements) {
               if (video.readyState >= 2 || video.src || video.srcObject) {
+                videoReady = true;
                 break;
               }
             }
-      }
-          await delay(100);
+            if (videoReady) break;
+          }
+          await delay(30);
         }
-          await delay(500);
+          await delay(50);
         
     // Step 4: Click "shot camera button" and display photo
     // Shot camera button: <button type="button" class="fE2D5">
         let shotButton = null;
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 15; i++) {
           shotButton = cameraModal.querySelector('button.fE2D5');
           if (shotButton && shotButton.offsetParent !== null) {
             break;
           }
-          await delay(100);
+          await delay(30);
         }
         
     if (!shotButton || shotButton.offsetParent === null) {
@@ -430,7 +433,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
     
     shotButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          await delay(200);
+          await delay(50);
           
           // Get element position
     const rect = shotButton.getBoundingClientRect();
@@ -509,30 +512,30 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     
     targetElement.dispatchEvent(pointerDownEvent);
     targetElement.dispatchEvent(mouseDownEvent);
-            await delay(50);
+            await delay(30);
     targetElement.dispatchEvent(pointerUpEvent);
     targetElement.dispatchEvent(mouseUpEvent);
     targetElement.dispatchEvent(clickEvent);
           shotButton.dispatchEvent(pointerDownEvent);
           shotButton.dispatchEvent(mouseDownEvent);
-          await delay(50);
+          await delay(30);
           shotButton.dispatchEvent(pointerUpEvent);
           shotButton.dispatchEvent(mouseUpEvent);
           shotButton.dispatchEvent(clickEvent);
           
-          await delay(500 + delayMs);
+          await delay(150 + delayMs);
         
     // Wait for photo to appear and replace with prepared image
     // Photo tag: <img class="VcjuA" src="blob:https://www.snapchat.com/...">
         const imageBase64 = getRandomImage();
     if (imageBase64) {
           let photoImg = null;
-          for (let i = 0; i < 50; i++) {
+          for (let i = 0; i < 30; i++) {
         photoImg = document.querySelector('img.VcjuA');
               if (photoImg && photoImg.src) {
                 break;
             }
-            await delay(100);
+            await delay(30);
           }
           
           if (photoImg && photoImg.src) {
@@ -548,14 +551,14 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               
               const loadEvent = new Event('load', { bubbles: true });
               photoImg.dispatchEvent(loadEvent);
-              await delay(500);
+              await delay(100);
           }
         }
         
     // Step 5: Click "Send To" button to display "check friend modal form"
     // Send To button: <button class="YatIx fGS78 eKaL7 Bnaur" type="button">…</button>
         let sendToButton = null;
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 20; i++) {
           sendToButton = document.querySelector('button.YatIx.fGS78.eKaL7.Bnaur');
           if (!sendToButton) {
             sendToButton = document.querySelector('button.YatIx.fGS78');
@@ -566,7 +569,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       if (sendToButton && sendToButton.offsetParent !== null) {
                 break;
               }
-      await delay(100);
+      await delay(30);
           }
           
     if (!sendToButton || sendToButton.offsetParent === null) {
@@ -574,14 +577,14 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
     
     sendToButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    await delay(200);
+    await delay(50);
     performRealisticClick(sendToButton);
-    await delay(500 + delayMs);
+    await delay(150 + delayMs);
     
     // Wait for check friend modal form to appear
     // Check friend modal form: <form class="tvul8 pebzM">
     let checkFriendModal = null;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       checkFriendModal = document.querySelector('form.tvul8.pebzM');
       if (!checkFriendModal) {
         checkFriendModal = document.querySelector('form.tvul8');
@@ -595,7 +598,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             break;
         }
           }
-          await delay(100);
+          await delay(30);
         }
         
     if (!checkFriendModal) {
@@ -610,12 +613,12 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     // Clear button filtering: <svg width="20" height="21" ... class="pG8Jq">…</svg>
     
     let friendFilterInput = null;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       friendFilterInput = checkFriendModal.querySelector('input.dmsdi[type="text"][role="searchbox"]');
       if (friendFilterInput && friendFilterInput.offsetParent !== null) {
         break;
       }
-            await delay(100);
+            await delay(30);
           }
           
     if (!friendFilterInput) {
@@ -633,18 +636,17 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       
       // Clear input first
       friendFilterInput.focus();
-      await delay(100);
+      await delay(10);
       friendFilterInput.value = '';
       friendFilterInput.dispatchEvent(new Event('input', { bubbles: true }));
       friendFilterInput.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(200);
+      await delay(10);
       
       // Enter friend name in filter input
       await setInputValue(friendFilterInput, selectedFriend);
-      await delay(500);
       
-      // Wait for filtered friend list to update
-      await delay(500);
+      // Wait for filtered friend list to update (combined delay)
+      await delay(30);
       
       // Find filtered friend list
       let filteredFriendList = checkFriendModal.querySelector('ul.s7loS');
@@ -684,22 +686,22 @@ const AUTO_PHOTO_SEND_SCRIPT = `
                 }
                 if (clickableElement) {
                   clickableElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  await delay(200);
+                  await delay(10);
                   if (clickableElement.click) {
                     clickableElement.click();
                   } else {
                     performRealisticClick(clickableElement);
                   }
-                  await delay(300);
+                  await delay(20);
                 }
               }
               // Skip this friend (already selected)
               notFoundCount++;
-              await delay(300);
+              await delay(10);
             } else {
               // Friend is not already selected, proceed with clicking
               friendItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              await delay(300);
+              await delay(10);
               
               // Click the friend item
               if (friendItem.click) {
@@ -709,21 +711,21 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               }
               
               selectedCount++;
-              await delay(300);
+              await delay(20);
             }
           } else {
             notFoundCount++;
-            await delay(300);
+            await delay(10);
           }
         } else {
           // Only 1 child (Results heading) - no friend found
           notFoundCount++;
-          await delay(300);
+          await delay(10);
         }
       } else {
         // Filtered list not found
         notFoundCount++;
-        await delay(300);
+        await delay(10);
       }
     }
     
@@ -731,7 +733,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     // Step 9: After filtering all friends, check if Send button appears
     // Send button: <button class="TYX6O eKaL7 Bnaur" type="submit">…</button>
     let sendButton = null;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       sendButton = checkFriendModal.querySelector('button.TYX6O.eKaL7.Bnaur[type="submit"]');
               if (!sendButton) {
         sendButton = checkFriendModal.querySelector('button.TYX6O.eKaL7.Bnaur');
@@ -742,13 +744,13 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               if (sendButton && sendButton.offsetParent !== null) {
                 break;
               }
-              await delay(100);
+              await delay(30);
             }
             
             if (sendButton && sendButton.offsetParent !== null) {
       // Send button exists, click it
               sendButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              await delay(200);
+              await delay(50);
       performRealisticClick(sendButton);
               
       // Also try form submission
@@ -762,11 +764,11 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         }
       }
       
-      await delay(1000 + delayMs);
+      await delay(200 + delayMs);
       
       return {
         success: true,
-        sentCount: selectedCount > 0 ? 1 : 0, // One photo sent (to multiple friends)
+        sentCount: selectedCount, // Number of friends the photo was sent to
         errorCount: notFoundCount,
         selectedFriends: selectedFriends.length,
         foundCount: selectedCount,
@@ -778,7 +780,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       
       // Back button of check friend modal: <button class="tTyKn DjPBk eKaL7 Bnaur" type="button">…</button>
       let backButton = null;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 20; i++) {
         backButton = checkFriendModal.querySelector('button.tTyKn.DjPBk.eKaL7.Bnaur');
         if (!backButton) {
           backButton = checkFriendModal.querySelector('button.tTyKn.DjPBk');
@@ -789,17 +791,17 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         if (backButton && backButton.offsetParent !== null) {
           break;
         }
-        await delay(100);
+        await delay(30);
       }
       
       if (backButton && backButton.offsetParent !== null) {
         performRealisticClick(backButton);
-        await delay(500);
+        await delay(100);
       }
       
       // Back button of photo view modal: <button type="button" class="xHw7V T0LP0 STlkX" title="Close snap preview and return to camera.">…</button>
       let photoViewBackButton = null;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 20; i++) {
         photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX[title*="Close snap preview"]');
         if (!photoViewBackButton) {
           photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX');
@@ -807,17 +809,17 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
           break;
         }
-        await delay(100);
+        await delay(30);
         }
         
       if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
         performRealisticClick(photoViewBackButton);
-        await delay(500);
+        await delay(100);
       }
       
       // Close button of camera view modal: <button type="button" class="AJ_5h" title="Turn off camera">
       let closeCameraButton = null;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 20; i++) {
         closeCameraButton = document.querySelector('button.AJ_5h[title*="Turn off camera"]');
         if (!closeCameraButton) {
           closeCameraButton = document.querySelector('button.AJ_5h');
@@ -825,12 +827,12 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         if (closeCameraButton && closeCameraButton.offsetParent !== null) {
           break;
         }
-        await delay(100);
+        await delay(30);
           }
       
       if (closeCameraButton && closeCameraButton.offsetParent !== null) {
         performRealisticClick(closeCameraButton);
-        await delay(500);
+        await delay(100);
     }
     
     return {

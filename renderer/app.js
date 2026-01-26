@@ -78,13 +78,70 @@ function topbar(){
     ])
   ]);
 
-  return el("div", { class: "topbar" }, [
+  const buttons = [
     loggedInfo,
     el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Refresh Status"]),
     el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Add Friends"]),
     el("button", { class: "btn", onclick: startAutoPhotoSend }, ["Auto Photo Send"]),
     el("button", { class: "btn", onclick: () => window.snapify.openProxyWindow(state.count || 1) }, ["Proxy Settings"]),
-  ]);
+  ];
+
+  // Add stop button if 24/7 mode is active
+  if (autoSend24_7.isActive) {
+    buttons.push(
+      el("button", { 
+        class: "btn",
+        style: "background: #ff5f57; border-color: #ff5f57; color: #ffffff;",
+        onclick: () => {
+          stop24_7AutoSend();
+          // Allow user to reselect and start again
+          setTimeout(() => {
+            startAutoPhotoSend();
+          }, 500);
+        }
+      }, ["Stop 24/7"])
+    );
+  }
+
+  return el("div", { class: "topbar" }, buttons);
+}
+
+// Update topbar to reflect current state (without re-rendering everything)
+function updateTopbar() {
+  if (state.stage !== "main") {
+    return;
+  }
+  
+  const topbar = document.querySelector('.topbar');
+  if (!topbar) {
+    return;
+  }
+  
+  // Find existing stop button
+  const existingStopBtn = topbar.querySelector('.stop-24-7-btn');
+  
+  if (autoSend24_7.isActive) {
+    // Add stop button if it doesn't exist
+    if (!existingStopBtn) {
+      const stopBtn = el("button", { 
+        class: "btn stop-24-7-btn",
+        style: "background: #ff5f57; border-color: #ff5f57; color: #ffffff;",
+        onclick: () => {
+          stop24_7AutoSend();
+          // Allow user to reselect and start again
+          setTimeout(() => {
+            startAutoPhotoSend();
+          }, 500);
+        }
+      }, ["Stop 24/7"]);
+      topbar.appendChild(stopBtn);
+    }
+  } else {
+    // Remove stop button if it exists
+    if (existingStopBtn) {
+      existingStopBtn.remove();
+    }
+  }
 }
 
 function footer(){
@@ -668,6 +725,16 @@ function setupAddFriendsListener() {
 let friendSelectionModal = null;
 let selectedFriends = [];
 
+// 24/7 auto send state
+let autoSend24_7 = {
+  isActive: false,
+  intervalId: null,
+  selectedFriends: [],
+  delayMs: 0,
+  isSending: false,
+  progressListener: false
+};
+
 // Show friend selection modal
 async function showFriendSelectionModal() {
   // Get friends list from storage (loaded users)
@@ -816,8 +883,24 @@ async function showFriendSelectionModal() {
     updateSelectAllButton();
   }
 
+  // Full time (24/7) checkbox
+  const fullTimeCheckbox = el("input", {
+    type: "checkbox",
+    id: "fullTime24_7Checkbox",
+    class: "friend-selection-fulltime-checkbox"
+  });
+  
+  const fullTimeLabel = el("label", {
+    class: "friend-selection-fulltime-label",
+    style: "display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 14px; color: var(--text);"
+  }, [
+    fullTimeCheckbox,
+    el("span", {}, ["Full time (24/7)"])
+  ]);
+
   // Footer with buttons
   const footer = el("div", { class: "friend-selection-footer" }, [
+    fullTimeLabel,
     el("button", {
       class: "btn friend-selection-cancel",
       onclick: closeFriendSelectionModal
@@ -830,10 +913,11 @@ async function showFriendSelectionModal() {
           showToast('Please select at least one friend', 'error');
           return;
         }
-        // Capture selectedFriends before closing modal (which resets it)
+        // Capture selectedFriends and full time mode before closing modal
         const friendsToSend = [...selectedFriends]; // Create a copy
+        const isFullTime = fullTimeCheckbox.checked;
         closeFriendSelectionModal();
-        proceedWithPhotoSend(friendsToSend);
+        proceedWithPhotoSend(friendsToSend, isFullTime);
       }
     }, ["Send"])
   ]);
@@ -881,7 +965,7 @@ function closeFriendSelectionModal() {
   // This allows proceedWithPhotoSend to access the selected friends
 }
 
-async function proceedWithPhotoSend(selectedFriends) {
+async function proceedWithPhotoSend(selectedFriends, isFullTime = false) {
   if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
     return;
   }
@@ -889,8 +973,112 @@ async function proceedWithPhotoSend(selectedFriends) {
   // Get delay setting
   const delayMs = await window.snapify.getDelayMs().catch(() => 0);
   
-  // Request photo send workflow with selected friends
-  window.snapify.requestPhotoSend(delayMs, selectedFriends);
+  if (isFullTime) {
+    // Start 24/7 mode
+    start24_7AutoSend(selectedFriends, delayMs);
+  } else {
+    // Single send
+    window.snapify.requestPhotoSend(delayMs, selectedFriends);
+  }
+}
+
+// Start 24/7 auto send
+function start24_7AutoSend(selectedFriends, delayMs) {
+  // Stop any existing 24/7 sending
+  stop24_7AutoSend();
+  
+  // Store state
+  autoSend24_7.isActive = true;
+  autoSend24_7.selectedFriends = [...selectedFriends];
+  autoSend24_7.delayMs = delayMs;
+  
+  // Show stop button in topbar
+  updateTopbar();
+  
+  // Ensure progress listener is set up (it should already be set up at startup)
+  setup24_7ProgressListener();
+  
+  // Send immediately
+  sendPhotoOnce();
+  
+  showToast(`24/7 auto send started. Will start new round immediately after each round completes.`, 'success');
+}
+
+// Send photo once (used by 24/7 mode)
+function sendPhotoOnce() {
+  if (!autoSend24_7.isActive || autoSend24_7.selectedFriends.length === 0) {
+    return;
+  }
+  
+  // Mark that we're currently sending (to avoid duplicate sends)
+  autoSend24_7.isSending = true;
+  
+  window.snapify.requestPhotoSend(
+    autoSend24_7.delayMs, 
+    autoSend24_7.selectedFriends
+  );
+}
+
+// Set up listener for photo send progress to trigger next round when finished
+function setup24_7ProgressListener() {
+  if (!window.snapify || !window.snapify.onPhotoSendProgress) {
+    // Retry if snapify isn't ready yet
+    setTimeout(setup24_7ProgressListener, 100);
+    return;
+  }
+  
+  // Only set up once to avoid duplicate listeners
+  if (autoSend24_7.progressListener) {
+    return;
+  }
+  
+  // Set up the progress listener
+  window.snapify.onPhotoSendProgress((data) => {
+    // Only handle if 24/7 mode is active and we're waiting for completion
+    if (!autoSend24_7.isActive || !autoSend24_7.isSending) {
+      return;
+    }
+    
+    // When a round finishes, start the next round immediately
+    if (data.type === 'finished') {
+      // Reset sending flag
+      autoSend24_7.isSending = false;
+      
+      // Small delay to ensure everything is cleaned up, then start next round
+      setTimeout(() => {
+        if (autoSend24_7.isActive) {
+          sendPhotoOnce();
+        }
+      }, 1000); // 1 second delay before next round
+    }
+  });
+  
+  autoSend24_7.progressListener = true;
+}
+
+// Stop 24/7 auto send
+function stop24_7AutoSend() {
+  // Check if it was actually active before stopping
+  const wasActive = autoSend24_7.isActive;
+  
+  if (autoSend24_7.intervalId) {
+    clearInterval(autoSend24_7.intervalId);
+    autoSend24_7.intervalId = null;
+  }
+  
+  autoSend24_7.isActive = false;
+  autoSend24_7.isSending = false;
+  autoSend24_7.selectedFriends = [];
+  autoSend24_7.delayMs = 0;
+  autoSend24_7.progressListener = false;
+  
+  // Hide stop button in topbar
+  updateTopbar();
+  
+  // Only show toast if it was actually active
+  if (wasActive) {
+    showToast('24/7 auto send stopped.', 'info');
+  }
 }
 
 // Start auto photo send workflow
@@ -1102,6 +1290,7 @@ function setupPhotoSendListener() {
 
 setupAddFriendsListener();
 setupPhotoSendListener();
+setup24_7ProgressListener(); // Set up 24/7 progress listener at startup
 
 // Update footer time display
 function updateFooterTime() {
