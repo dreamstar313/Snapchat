@@ -210,7 +210,6 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     
     // Focus the input
     input.focus();
-          await delay(10);
     
     // Set value
     input.value = value;
@@ -636,17 +635,15 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       
       // Clear input first
       friendFilterInput.focus();
-      await delay(10);
       friendFilterInput.value = '';
       friendFilterInput.dispatchEvent(new Event('input', { bubbles: true }));
       friendFilterInput.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(10);
       
       // Enter friend name in filter input
       await setInputValue(friendFilterInput, selectedFriend);
       
-      // Wait for filtered friend list to update (combined delay)
-      await delay(30);
+      // Wait for filtered friend list to update (minimal delay for React to process)
+      await delay(5);
       
       // Find filtered friend list
       let filteredFriendList = checkFriendModal.querySelector('ul.s7loS');
@@ -664,68 +661,48 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           const friendItem = friendListItem.querySelector('div.Ewflr');
           
           if (friendItem) {
-            // Check if friend item has "Already Selected" text
-            const friendItemText = friendItem.textContent || '';
-            const hasAlreadySelected = friendItemText.toLowerCase().includes('already selected');
+            // Always click the friend item, even if already selected
+            // This ensures the Send button appears even when all friends are already selected
+            friendItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
             
-            // Check if friend item is already checked (look for checked checkbox or selected state)
-            const checkedCheckbox = friendItem.querySelector('input[type="checkbox"]:checked');
-            const hasCheckedState = friendItem.classList.contains('selected') || 
-                                   friendItem.getAttribute('aria-selected') === 'true' ||
-                                   checkedCheckbox !== null;
-            
-            // If friend is already selected or checked, clear filter and skip
-            if (hasAlreadySelected || hasCheckedState) {
-              // Find and click the clear filter button (SVG with class "pG8Jq")
-              const clearFilterButton = checkFriendModal.querySelector('svg.pG8Jq');
-              if (clearFilterButton) {
-                // Find the parent button or clickable element
-                let clickableElement = clearFilterButton.closest('button');
-                if (!clickableElement) {
-                  clickableElement = clearFilterButton.parentElement;
-                }
-                if (clickableElement) {
-                  clickableElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  await delay(10);
-                  if (clickableElement.click) {
-                    clickableElement.click();
-                  } else {
-                    performRealisticClick(clickableElement);
-                  }
-                  await delay(20);
-                }
-              }
-              // Skip this friend (already selected)
-              notFoundCount++;
-              await delay(10);
+            // Click the friend item
+            if (friendItem.click) {
+              friendItem.click();
             } else {
-              // Friend is not already selected, proceed with clicking
-              friendItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              await delay(10);
-              
-              // Click the friend item
-              if (friendItem.click) {
-                friendItem.click();
-              } else {
-                performRealisticClick(friendItem);
+              performRealisticClick(friendItem);
+            }
+            
+            selectedCount++;
+            await delay(5);
+            
+            // Clear filter after clicking friend
+            const clearFilterButton = checkFriendModal.querySelector('svg.pG8Jq');
+            if (clearFilterButton) {
+              // Find the parent button or clickable element
+              let clickableElement = clearFilterButton.closest('button');
+              if (!clickableElement) {
+                clickableElement = clearFilterButton.parentElement;
               }
-              
-              selectedCount++;
-              await delay(20);
+              if (clickableElement) {
+                clickableElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (clickableElement.click) {
+                  clickableElement.click();
+                } else {
+                  performRealisticClick(clickableElement);
+                }
+                await delay(5);
+              }
             }
           } else {
             notFoundCount++;
-            await delay(10);
           }
         } else {
           // Only 1 child (Results heading) - no friend found
           notFoundCount++;
-          await delay(10);
         }
       } else {
         // Filtered list not found
         notFoundCount++;
-        await delay(10);
       }
     }
     
