@@ -678,8 +678,8 @@ async function showFriendSelectionModal() {
     return;
   }
 
-  // Select all friends by default
-  selectedFriends = [...friendsList];
+  // Start with no friends selected - user must select manually
+  selectedFriends = [];
 
   // Create modal overlay
   const overlay = el("div", { 
@@ -703,15 +703,65 @@ async function showFriendSelectionModal() {
     }, ["×"])
   ]);
 
-  // Search bar
+  // Search bar with select all toggle
   const searchContainer = el("div", { class: "friend-selection-search" }, [
-    el("input", { 
-      type: "text",
-      class: "friend-selection-search-input",
-      placeholder: "Search friends...",
-      oninput: (e) => filterFriends(e.target.value)
-    })
+    el("div", { 
+      style: "display: flex; gap: 12px; align-items: center;"
+    }, [
+      el("input", { 
+        type: "text",
+        class: "friend-selection-search-input",
+        placeholder: "Search friends...",
+        style: "flex: 1;",
+        oninput: (e) => filterFriends(e.target.value)
+      }),
+      el("button", {
+        class: "btn",
+        style: "padding: 8px 16px; font-size: 12px; min-width: auto;",
+        id: "selectAllBtn",
+        onclick: () => {
+          const searchInput = modal.querySelector('.friend-selection-search-input');
+          const filterText = searchInput ? searchInput.value : '';
+          const allFiltered = friendsList.filter(friend => 
+            !filterText || friend.toLowerCase().includes(filterText.toLowerCase())
+          );
+          
+          const allSelected = allFiltered.length > 0 && allFiltered.every(f => selectedFriends.includes(f));
+          
+          if (allSelected) {
+            // Deselect all filtered friends
+            selectedFriends = selectedFriends.filter(f => !allFiltered.includes(f));
+          } else {
+            // Select all filtered friends
+            allFiltered.forEach(friend => {
+              if (!selectedFriends.includes(friend)) {
+                selectedFriends.push(friend);
+              }
+            });
+          }
+          
+          renderFriendsList(filterText);
+          updateSendButton();
+          updateSelectAllButton();
+        }
+      }, ["Select All"])
+    ])
   ]);
+  
+  function updateSelectAllButton() {
+    const selectAllBtn = document.getElementById('selectAllBtn');
+    if (!selectAllBtn) return;
+    
+    const searchInput = modal.querySelector('.friend-selection-search-input');
+    const filterText = searchInput ? searchInput.value : '';
+    const allFiltered = friendsList.filter(friend => 
+      !filterText || friend.toLowerCase().includes(filterText.toLowerCase())
+    );
+    const allSelected = allFiltered.length > 0 && allFiltered.every(f => selectedFriends.includes(f));
+    
+    // Update button text - textContent works better than innerHTML for buttons
+    selectAllBtn.textContent = allSelected ? 'Deselect All' : 'Select All';
+  }
 
   // Friends list container
   const friendsListContainer = el("div", { class: "friend-selection-list" });
@@ -744,6 +794,7 @@ async function showFriendSelectionModal() {
             selectedFriends = selectedFriends.filter(f => f !== friend);
           }
           updateSendButton();
+          updateSelectAllButton();
         }
       });
       // Set checked property directly (not just attribute)
@@ -762,6 +813,7 @@ async function showFriendSelectionModal() {
   // Filter function
   function filterFriends(filterText) {
     renderFriendsList(filterText);
+    updateSelectAllButton();
   }
 
   // Footer with buttons
@@ -778,8 +830,11 @@ async function showFriendSelectionModal() {
           showToast('Please select at least one friend', 'error');
           return;
         }
+        // Capture selectedFriends before closing modal (which resets it)
+        const friendsToSend = [...selectedFriends]; // Create a copy
+        console.log('Modal Send button clicked - friendsToSend:', friendsToSend);
         closeFriendSelectionModal();
-        proceedWithPhotoSend(selectedFriends);
+        proceedWithPhotoSend(friendsToSend);
       }
     }, ["Send"])
   ]);
@@ -792,6 +847,7 @@ async function showFriendSelectionModal() {
         : 'Send';
       sendBtn.disabled = selectedFriends.length === 0;
     }
+    updateSelectAllButton();
   }
 
   // Assemble modal
@@ -808,6 +864,7 @@ async function showFriendSelectionModal() {
   // Initial render
   renderFriendsList();
   updateSendButton();
+  updateSelectAllButton();
   
   // Focus search input
   setTimeout(() => {
@@ -821,7 +878,8 @@ function closeFriendSelectionModal() {
     friendSelectionModal.remove();
     friendSelectionModal = null;
   }
-  selectedFriends = [];
+  // Don't reset selectedFriends here - it will be reset when modal opens again
+  // This allows proceedWithPhotoSend to access the selected friends
 }
 
 async function proceedWithPhotoSend(selectedFriends) {
@@ -829,6 +887,12 @@ async function proceedWithPhotoSend(selectedFriends) {
     console.warn('Cannot start auto photo send: not in main stage or no tiles');
     return;
   }
+
+  // Debug: Log selectedFriends before sending
+  console.log('proceedWithPhotoSend - selectedFriends:', selectedFriends);
+  console.log('proceedWithPhotoSend - selectedFriends type:', typeof selectedFriends);
+  console.log('proceedWithPhotoSend - selectedFriends is array:', Array.isArray(selectedFriends));
+  console.log('proceedWithPhotoSend - selectedFriends length:', selectedFriends ? selectedFriends.length : 'null/undefined');
 
   // Get delay setting
   const delayMs = await window.snapify.getDelayMs().catch(() => 0);
@@ -857,6 +921,14 @@ function setupPhotoSendListener() {
   
   if (window.snapify.onPhotoSendRequest) {
     window.snapify.onPhotoSendRequest(async (delayMs, imagesBase64, selectedFriends) => {
+      // Debug: Log received parameters
+      console.log('onPhotoSendRequest - delayMs:', delayMs);
+      console.log('onPhotoSendRequest - imagesBase64 length:', imagesBase64 ? imagesBase64.length : 'null/undefined');
+      console.log('onPhotoSendRequest - selectedFriends:', selectedFriends);
+      console.log('onPhotoSendRequest - selectedFriends type:', typeof selectedFriends);
+      console.log('onPhotoSendRequest - selectedFriends is array:', Array.isArray(selectedFriends));
+      console.log('onPhotoSendRequest - selectedFriends length:', selectedFriends ? selectedFriends.length : 'null/undefined');
+      
       const script = await window.snapify.getPhotoSendScript().catch(() => null);
       if (!script) {
         console.error('Failed to get photo send script');
@@ -895,38 +967,12 @@ function setupPhotoSendListener() {
       let sentCount = 0;
       let errorCount = 0;
       
-      // Helper function to restore tile size
-      const restoreTileSize = (tileElement, originalSize) => {
-        if (tileElement && originalSize) {
-          tileElement.style.width = originalSize.width;
-          tileElement.style.minWidth = originalSize.minWidth;
-          tileElement.style.height = originalSize.height;
-          tileElement.style.minHeight = originalSize.minHeight;
-        }
-      };
-      
       for (let wvIndex = 0; wvIndex < loggedInWebviews.length; wvIndex++) {
         const wv = loggedInWebviews[wvIndex];
-        const tileElement = wv.closest('.tile');
-        let originalSize = null;
         
         try {
           const webviewId = wv.getAttribute('data-id');
           const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
-          
-          if (tileElement) {
-            const computedStyle = window.getComputedStyle(tileElement);
-            originalSize = {
-              width: computedStyle.width,
-              height: computedStyle.height,
-              minWidth: computedStyle.minWidth,
-              minHeight: computedStyle.minHeight
-            };
-            tileElement.style.width = '900px';
-            tileElement.style.minWidth = '900px';
-            tileElement.style.height = originalSize.height || 'auto';
-            await new Promise(resolve => setTimeout(resolve, 300));
-          }
           
           if (window.snapify?.sendPhotoSendProgress) {
             window.snapify.sendPhotoSendProgress({
@@ -941,9 +987,12 @@ function setupPhotoSendListener() {
             ? JSON.stringify(imagesBase64) 
             : '[]';
           
+          // Debug: Log before JSON stringification
+          console.log('Before JSON stringify - selectedFriends:', selectedFriends);
           const selectedFriendsJson = selectedFriends && Array.isArray(selectedFriends) && selectedFriends.length > 0
             ? JSON.stringify(selectedFriends)
             : 'null';
+          console.log('After JSON stringify - selectedFriendsJson:', selectedFriendsJson);
           
           const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imagesBase64Json}, ${selectedFriendsJson})`);
           
@@ -973,11 +1022,9 @@ function setupPhotoSendListener() {
             }
           }
           
-          restoreTileSize(tileElement, originalSize);
           await new Promise(resolve => setTimeout(resolve, 1200));
         } catch (error) {
           errorCount++;
-          restoreTileSize(tileElement, originalSize);
           
           if (window.snapify?.sendPhotoSendProgress) {
             window.snapify.sendPhotoSendProgress({
