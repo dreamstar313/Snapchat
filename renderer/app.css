@@ -699,17 +699,37 @@ webview{
 }
 
 .friend-selection-send {
-  background: var(--yellow);
-  color: #000;
-  border: none;
-  min-width: 100px;
+  background: var(--yellow-medium);
+  border: 1px solid var(--yellow-medium);
+  color: #000000;
+  min-width: 90px;
 }
 
 .friend-selection-send:hover {
-  background: var(--yellow-hover);
+  background: #000000;
+  border-color: var(--yellow-medium);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+
+.friend-selection-send:active {
+  transform: translateY(0);
 }
 
 .friend-selection-send:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+  background: var(--yellow-medium);
+  border-color: var(--yellow-medium);
+  color: #000000;
+  transform: none;
+}
+
+.friend-selection-send:disabled:hover {
+  background: var(--yellow-medium);
+  border-color: var(--yellow-medium);
+  color: #000000;
+  transform: none;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
 }

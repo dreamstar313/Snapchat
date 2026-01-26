@@ -66,7 +66,6 @@ contextBridge.exposeInMainWorld('snapify', {
   },
   getPhotoSendScript: () => ipcRenderer.invoke('snapify:getPhotoSendScript'),
   requestPhotoSend: (delayMs, selectedFriends) => ipcRenderer.send('snapify:request-photo-send', delayMs, selectedFriends),
-  getFriendsList: () => ipcRenderer.invoke('snapify:get-friends-list'),
   onPhotoSendRequest: (callback) => {
     ipcRenderer.on('snapify:photo-send-request', (event, delayMs, imageBase64, selectedFriends) => callback(delayMs, imageBase64, selectedFriends));
   },

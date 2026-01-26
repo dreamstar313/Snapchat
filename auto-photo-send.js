@@ -17,12 +17,6 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     return imagesBase64[randomIndex];
   };
   
-  // Helper function to normalize name for matching (remove extra spaces, lowercase)
-  const normalizeName = (name) => {
-    if (!name) return '';
-    return name.toLowerCase().trim().replace(/\\s+/g, ' ');
-        };
-        
   // Helper function to show a toast notification in the webview
   const showToast = (message, duration = 3000) => {
     try {
@@ -97,8 +91,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         }
       }, duration);
     } catch (e) {
-      // Fallback to console if DOM manipulation fails
-      console.log('Toast:', message);
+      // Fallback if DOM manipulation fails
     }
   };
         

@@ -952,38 +952,8 @@ ipcMain.on("snapify:add-friend-progress", (event, data) => {
 });
 
 
-// Get friends list from friends window
-ipcMain.handle("snapify:get-friends-list", async () => {
-  try {
-    if (!friendsWin || friendsWin.isDestroyed()) {
-      return [];
-    }
-    // Request friends list from friends window
-    const friendsList = await friendsWin.webContents.executeJavaScript(`
-      (() => {
-        if (typeof usernames !== 'undefined' && Array.isArray(usernames)) {
-          return usernames;
-        }
-        return [];
-      })()
-    `);
-    return friendsList || [];
-  } catch (e) {
-    console.error('Error getting friends list:', e);
-    return [];
-  }
-});
-
 // Handle request to auto photo send - broadcast to main window
 ipcMain.on("snapify:request-photo-send", async (event, delayMs, selectedFriends) => {
-  // Debug: Log received parameters
-  console.log('main.js - snapify:request-photo-send received');
-  console.log('main.js - delayMs:', delayMs);
-  console.log('main.js - selectedFriends:', selectedFriends);
-  console.log('main.js - selectedFriends type:', typeof selectedFriends);
-  console.log('main.js - selectedFriends is array:', Array.isArray(selectedFriends));
-  console.log('main.js - selectedFriends length:', selectedFriends ? selectedFriends.length : 'null/undefined');
-  
   // Read all image files from assets directory and convert to base64 array
   const imagesBase64 = [];
   try {
@@ -1001,33 +971,22 @@ ipcMain.on("snapify:request-photo-send", async (event, delayMs, selectedFriends)
             const imageBuffer = await fs.promises.readFile(filePath);
             const imageBase64 = imageBuffer.toString('base64');
             imagesBase64.push(imageBase64);
-            console.log(`Image file loaded: ${file}`);
           } catch (error) {
-            console.error(`Error reading image file ${file}:`, error);
+            // Silently handle individual file errors
           }
         }
       }
-      
-      if (imagesBase64.length === 0) {
-        console.warn('No image files found in assets directory');
-      } else {
-        console.log(`Loaded ${imagesBase64.length} image(s) from assets directory`);
-      }
-    } else {
-      console.warn('Assets directory not found at:', assetsDir);
     }
   } catch (error) {
-    console.error('Error reading image files:', error);
+    // Silently handle directory read errors
   }
   
   // Send to all windows, but main window (app.js) will handle it
   const allWindows = BrowserWindow.getAllWindows();
-  console.log('main.js - Sending to windows, selectedFriends:', selectedFriends);
   for (const win of allWindows) {
     if (win && !win.isDestroyed()) {
       // Ensure selectedFriends is passed correctly (don't convert to null if it's an empty array)
       const friendsToSend = selectedFriends || null;
-      console.log('main.js - Sending to window, friendsToSend:', friendsToSend);
       win.webContents.send('snapify:photo-send-request', delayMs, imagesBase64, friendsToSend);
     }
   }

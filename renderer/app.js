@@ -832,7 +832,6 @@ async function showFriendSelectionModal() {
         }
         // Capture selectedFriends before closing modal (which resets it)
         const friendsToSend = [...selectedFriends]; // Create a copy
-        console.log('Modal Send button clicked - friendsToSend:', friendsToSend);
         closeFriendSelectionModal();
         proceedWithPhotoSend(friendsToSend);
       }
@@ -884,15 +883,8 @@ function closeFriendSelectionModal() {
 
 async function proceedWithPhotoSend(selectedFriends) {
   if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
-    console.warn('Cannot start auto photo send: not in main stage or no tiles');
     return;
   }
-
-  // Debug: Log selectedFriends before sending
-  console.log('proceedWithPhotoSend - selectedFriends:', selectedFriends);
-  console.log('proceedWithPhotoSend - selectedFriends type:', typeof selectedFriends);
-  console.log('proceedWithPhotoSend - selectedFriends is array:', Array.isArray(selectedFriends));
-  console.log('proceedWithPhotoSend - selectedFriends length:', selectedFriends ? selectedFriends.length : 'null/undefined');
 
   // Get delay setting
   const delayMs = await window.snapify.getDelayMs().catch(() => 0);
@@ -904,7 +896,6 @@ async function proceedWithPhotoSend(selectedFriends) {
 // Start auto photo send workflow
 async function startAutoPhotoSend() {
   if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
-    console.warn('Cannot start auto photo send: not in main stage or no tiles');
     return;
   }
 
@@ -921,17 +912,8 @@ function setupPhotoSendListener() {
   
   if (window.snapify.onPhotoSendRequest) {
     window.snapify.onPhotoSendRequest(async (delayMs, imagesBase64, selectedFriends) => {
-      // Debug: Log received parameters
-      console.log('onPhotoSendRequest - delayMs:', delayMs);
-      console.log('onPhotoSendRequest - imagesBase64 length:', imagesBase64 ? imagesBase64.length : 'null/undefined');
-      console.log('onPhotoSendRequest - selectedFriends:', selectedFriends);
-      console.log('onPhotoSendRequest - selectedFriends type:', typeof selectedFriends);
-      console.log('onPhotoSendRequest - selectedFriends is array:', Array.isArray(selectedFriends));
-      console.log('onPhotoSendRequest - selectedFriends length:', selectedFriends ? selectedFriends.length : 'null/undefined');
-      
       const script = await window.snapify.getPhotoSendScript().catch(() => null);
       if (!script) {
-        console.error('Failed to get photo send script');
         return;
       }
       
@@ -990,12 +972,9 @@ function setupPhotoSendListener() {
             ? JSON.stringify(imagesBase64) 
             : '[]';
           
-          // Debug: Log before JSON stringification
-          console.log('Before JSON stringify - selectedFriends:', selectedFriends);
           const selectedFriendsJson = selectedFriends && Array.isArray(selectedFriends) && selectedFriends.length > 0
             ? JSON.stringify(selectedFriends)
             : 'null';
-          console.log('After JSON stringify - selectedFriendsJson:', selectedFriendsJson);
           
           const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imagesBase64Json}, ${selectedFriendsJson})`);
           
