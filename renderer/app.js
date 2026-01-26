@@ -966,6 +966,9 @@ function setupPhotoSendListener() {
       
       let sentCount = 0;
       let errorCount = 0;
+      let totalFoundCount = 0;
+      let totalNotFoundCount = 0;
+      let errorMessages = [];
       
       for (let wvIndex = 0; wvIndex < loggedInWebviews.length; wvIndex++) {
         const wv = loggedInWebviews[wvIndex];
@@ -999,6 +1002,8 @@ function setupPhotoSendListener() {
           if (result?.success) {
             sentCount += result.sentCount || 0;
             errorCount += result.errorCount || 0;
+            totalFoundCount += result.foundCount || 0;
+            totalNotFoundCount += result.notFoundCount || 0;
             
             if (window.snapify?.sendPhotoSendProgress) {
               window.snapify.sendPhotoSendProgress({
@@ -1011,13 +1016,16 @@ function setupPhotoSendListener() {
             }
           } else {
             errorCount++;
+            const errorMsg = result?.error || 'Unknown error';
+            errorMessages.push(errorMsg);
+            
             if (window.snapify?.sendPhotoSendProgress) {
               window.snapify.sendPhotoSendProgress({
                 type: 'error',
                 webviewId: webviewId,
                 webviewTitle: webviewTitle,
                 webviewIndex: wvIndex,
-                error: result?.error || 'Unknown error'
+                error: errorMsg
               });
             }
           }
@@ -1025,6 +1033,8 @@ function setupPhotoSendListener() {
           await new Promise(resolve => setTimeout(resolve, 1200));
         } catch (error) {
           errorCount++;
+          const errorMsg = error.message || String(error);
+          errorMessages.push(errorMsg);
           
           if (window.snapify?.sendPhotoSendProgress) {
             window.snapify.sendPhotoSendProgress({
@@ -1032,16 +1042,59 @@ function setupPhotoSendListener() {
               webviewId: wv.getAttribute('data-id'),
               webviewTitle: wv.getAttribute('data-title') || `Webview ${wv.getAttribute('data-id')}`,
               webviewIndex: wvIndex,
-              error: error.message || String(error)
+              error: errorMsg
             });
           }
         }
       }
       
       if (window.snapify?.sendPhotoSendProgress) {
-        const finalMessage = sentCount > 0 
-          ? `Successfully sent photos to ${sentCount} friend${sentCount !== 1 ? 's' : ''}!`
-          : 'No photos were sent. Please check your connection and try again.';
+        let finalMessage = '';
+        
+        if (sentCount > 0) {
+          // Success case
+          finalMessage = `Successfully sent photos to ${sentCount} friend${sentCount !== 1 ? 's' : ''}!`;
+          if (totalNotFoundCount > 0) {
+            finalMessage += ` ${totalNotFoundCount} friend${totalNotFoundCount !== 1 ? 's' : ''} not found.`;
+          }
+        } else {
+          // Failure case - create more informative message
+          if (errorCount > 0 && errorMessages.length > 0) {
+            // Check for specific error types
+            const hasCameraError = errorMessages.some(msg => 
+              msg.toLowerCase().includes('camera') || 
+              msg.toLowerCase().includes('camera view')
+            );
+            const hasSendButtonError = errorMessages.some(msg => 
+              msg.toLowerCase().includes('send button') || 
+              msg.toLowerCase().includes('send button did not appear')
+            );
+            const hasFriendNotFound = totalNotFoundCount > 0;
+            const hasNoFriendsSelected = errorMessages.some(msg => 
+              msg.toLowerCase().includes('no friends selected')
+            );
+            
+            if (hasNoFriendsSelected) {
+              finalMessage = 'No friends were selected. Please select at least one friend in the Auto Send Photo modal.';
+            } else if (hasCameraError) {
+              finalMessage = 'Failed to access camera. Please ensure you are on the Snapchat camera screen and try again.';
+            } else if (hasSendButtonError) {
+              finalMessage = 'Selected friend(s) not found in your contact list.';
+            } else if (hasFriendNotFound && totalNotFoundCount === (selectedFriends?.length || 0)) {
+              finalMessage = `No friends found. All ${totalNotFoundCount} selected friend${totalNotFoundCount !== 1 ? 's' : ''} could not be found in the friend list.`;
+            } else if (hasFriendNotFound) {
+              finalMessage = `Failed to send photos. ${totalNotFoundCount} friend${totalNotFoundCount !== 1 ? 's' : ''} not found in the friend list.`;
+            } else {
+              // Generic error with first error message
+              const firstError = errorMessages[0];
+              finalMessage = `Failed to send photos: ${firstError}`;
+            }
+          } else if (loggedInWebviews.length === 0) {
+            finalMessage = 'No logged-in webviews found. Please log in to at least one webview before sending photos.';
+          } else {
+            finalMessage = 'Failed to send photos. Please check that you are logged in and try again.';
+          }
+        }
         
         window.snapify.sendPhotoSendProgress({ 
           type: 'finished',
@@ -1049,6 +1102,8 @@ function setupPhotoSendListener() {
             success: sentCount > 0,
             sentCount: sentCount,
             errorCount: errorCount,
+            foundCount: totalFoundCount,
+            notFoundCount: totalNotFoundCount,
             webviewCount: loggedInWebviews.length,
             message: finalMessage
           }
