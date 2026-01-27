@@ -383,6 +383,21 @@ function renderTile(t){
     wv.addEventListener("did-finish-load", injectLinkInterceptor);
     wv.addEventListener("did-navigate", injectLinkInterceptor);
 
+    // Auto-refresh on crash
+    wv.addEventListener("crashed", () => {
+      console.log(`Webview ${t.idx} crashed, reloading...`);
+      // Reload the webview after a short delay
+      setTimeout(() => {
+        try {
+          if (wv && wv.getAttribute && wv.getAttribute("src")) {
+            wv.reload();
+          }
+        } catch (e) {
+          console.error(`Error reloading webview ${t.idx}:`, e);
+        }
+      }, 1000);
+    });
+
     body.appendChild(wv);
   }
 
@@ -1039,17 +1054,27 @@ function setup24_7ProgressListener() {
       return;
     }
     
-    // When a round finishes, start the next round immediately
+    // When a round finishes, only start the next round if the previous round was successful
+    // This ensures modals are closed and all steps completed before starting a new round
     if (data.type === 'finished') {
       // Reset sending flag
       autoSend24_7.isSending = false;
       
-      // Small delay to ensure everything is cleaned up, then start next round
-      setTimeout(() => {
-        if (autoSend24_7.isActive) {
-          sendPhotoOnce();
-        }
-      }, 1000); // 1 second delay before next round
+      // Check if the round was successful before starting the next one
+      const wasSuccessful = data.result?.success === true;
+      
+      if (wasSuccessful) {
+        // Small delay to ensure everything is cleaned up, then start next round
+        setTimeout(() => {
+          if (autoSend24_7.isActive) {
+            sendPhotoOnce();
+          }
+        }, 1000); // 1 second delay before next round
+      } else {
+        // Round failed (e.g., modals didn't close), stop auto-send to prevent issues
+        showToast('Auto send stopped: Previous round did not complete successfully. Modals may still be open.', 'error');
+        stop24_7AutoSend();
+      }
     }
   });
   

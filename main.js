@@ -38,6 +38,27 @@ function createWindow() {
     }
   });
 
+  // Auto-refresh on crash
+  win.webContents.on('render-process-gone', (event, details) => {
+    console.log('Main window render process crashed:', details.reason);
+    // Reload the window after a short delay
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) {
+        win.reload();
+      }
+    }, 1000);
+  });
+
+  win.webContents.on('unresponsive', () => {
+    console.log('Main window became unresponsive');
+    // Reload the window after a short delay
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) {
+        win.reload();
+      }
+    }, 2000);
+  });
+
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
 }
 
@@ -321,6 +342,26 @@ ipcMain.handle("snapify:open-scores", async () => {
         sandbox: false,
       }
     });
+
+    // Auto-refresh on crash
+    win.webContents.on('render-process-gone', (event, details) => {
+      console.log('Scores window render process crashed:', details.reason);
+      setTimeout(() => {
+        if (win && !win.isDestroyed()) {
+          win.reload();
+        }
+      }, 1000);
+    });
+
+    win.webContents.on('unresponsive', () => {
+      console.log('Scores window became unresponsive');
+      setTimeout(() => {
+        if (win && !win.isDestroyed()) {
+          win.reload();
+        }
+      }, 2000);
+    });
+
     await win.loadFile(path.join(__dirname, "renderer", "scores.html"));
     return true;
   } catch (e) {
@@ -352,6 +393,25 @@ ipcMain.handle("snapify:open-friends", async () => {
         nodeIntegration: false,
         sandbox: false,
       }
+    });
+
+    // Auto-refresh on crash
+    friendsWin.webContents.on('render-process-gone', (event, details) => {
+      console.log('Friends window render process crashed:', details.reason);
+      setTimeout(() => {
+        if (friendsWin && !friendsWin.isDestroyed()) {
+          friendsWin.reload();
+        }
+      }, 1000);
+    });
+
+    friendsWin.webContents.on('unresponsive', () => {
+      console.log('Friends window became unresponsive');
+      setTimeout(() => {
+        if (friendsWin && !friendsWin.isDestroyed()) {
+          friendsWin.reload();
+        }
+      }, 2000);
     });
 
     friendsWin.on("closed", () => {
@@ -1178,6 +1238,25 @@ ipcMain.handle("snapify:open-proxy", async (event, n) => {
         contextIsolation: true,
         nodeIntegration: false,
       },
+    });
+
+    // Auto-refresh on crash
+    proxyWin.webContents.on('render-process-gone', (event, details) => {
+      console.log('Proxy window render process crashed:', details.reason);
+      setTimeout(() => {
+        if (proxyWin && !proxyWin.isDestroyed()) {
+          proxyWin.reload();
+        }
+      }, 1000);
+    });
+
+    proxyWin.webContents.on('unresponsive', () => {
+      console.log('Proxy window became unresponsive');
+      setTimeout(() => {
+        if (proxyWin && !proxyWin.isDestroyed()) {
+          proxyWin.reload();
+        }
+      }, 2000);
     });
 
     proxyWin.on("closed", () => {

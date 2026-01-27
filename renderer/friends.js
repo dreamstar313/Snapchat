@@ -5,7 +5,7 @@ let usernames = [];
 // Format: { usernameIndex: { webviewId: { status: 'pending'|'processing'|'success'|'error', webviewTitle: string, error?: string, startTime?: number } } }
 let friendStatus = {};
 let isAddingFriends = false; // Track if add friends process is running
-let currentDelayMs = 0; // Store current delay time
+let currentDelayMs = 60000; // Store current delay time (default: 1 minute)
 
 const canvas = document.getElementById('chart');
 const ctx = canvas.getContext('2d');
@@ -16,8 +16,7 @@ const meta = document.getElementById('meta');
 const addFriendsBtn = document.getElementById('addBtn');
 const loadBtn = document.getElementById('loadBtn');
 const clearBtn = document.getElementById('clearBtn');
-const delaySlider = document.getElementById('delaySlider');
-const delayValue = document.getElementById('delayValue');
+const delayInput = document.getElementById('delayInput');
 
 function setMeta() {
   if (!meta) return;
@@ -25,11 +24,9 @@ function setMeta() {
 }
 
 function updateDelayDisplay() {
-  if (delayValue) {
-    delayValue.textContent = String(currentDelayMs);
-  }
-  if (delaySlider) {
-    delaySlider.value = String(currentDelayMs);
+  if (delayInput) {
+    // Display in minutes (convert from milliseconds)
+    delayInput.value = String((currentDelayMs / 60000).toFixed(1));
   }
   setMeta();
 }
@@ -40,7 +37,7 @@ async function loadDelaySetting() {
   }
   try {
     const delay = await window.snapify.getDelayMs();
-    currentDelayMs = Math.max(0, Math.min(15, Number(delay) || 0));
+    currentDelayMs = Math.max(60000, Math.min(120000, Number(delay) || 60000));
     updateDelayDisplay();
   } catch (e) {
     console.warn('Failed to load delay setting:', e);
@@ -52,7 +49,7 @@ async function saveDelaySetting(value) {
     return;
   }
   try {
-    const delay = Math.max(0, Math.min(15, Number(value) || 0));
+    const delay = Math.max(60000, Math.min(120000, Number(value) || 60000));
     await window.snapify.setDelayMs(delay);
     currentDelayMs = delay;
     updateDelayDisplay();
@@ -514,18 +511,19 @@ if (addFriendsBtn) addFriendsBtn.addEventListener('click', addFriends);
 if (loadBtn) loadBtn.addEventListener('click', loadFile);
 if (clearBtn) clearBtn.addEventListener('click', clearAll);
 
-// Setup delay slider
-if (delaySlider) {
-  delaySlider.addEventListener('input', (e) => {
-    const value = Math.max(0, Math.min(15, Number(e.target.value) || 0));
-    if (delayValue) {
-      delayValue.textContent = String(value);
-    }
+// Setup delay input
+if (delayInput) {
+  delayInput.addEventListener('input', (e) => {
+    // Convert minutes to milliseconds
+    const minutes = Math.max(1, Math.min(2, Number(e.target.value) || 1));
+    const value = Math.round(minutes * 60000);
     currentDelayMs = value;
   });
   
-  delaySlider.addEventListener('change', async (e) => {
-    const value = Math.max(0, Math.min(15, Number(e.target.value) || 0));
+  delayInput.addEventListener('change', async (e) => {
+    // Convert minutes to milliseconds
+    const minutes = Math.max(1, Math.min(2, Number(e.target.value) || 1));
+    const value = Math.round(minutes * 60000);
     await saveDelaySetting(value);
   });
 }
