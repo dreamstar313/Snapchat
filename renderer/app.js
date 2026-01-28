@@ -905,24 +905,8 @@ async function showFriendSelectionModal() {
     updateSelectAllButton();
   }
 
-  // Full time (24/7) checkbox
-  const fullTimeCheckbox = el("input", {
-    type: "checkbox",
-    id: "fullTime24_7Checkbox",
-    class: "friend-selection-fulltime-checkbox"
-  });
-  
-  const fullTimeLabel = el("label", {
-    class: "friend-selection-fulltime-label",
-    style: "display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 14px; color: var(--text);"
-  }, [
-    fullTimeCheckbox,
-    el("span", {}, ["Full time (24/7)"])
-  ]);
-
   // Footer with buttons
   const footer = el("div", { class: "friend-selection-footer" }, [
-    fullTimeLabel,
     el("button", {
       class: "btn friend-selection-cancel",
       onclick: closeFriendSelectionModal
@@ -935,11 +919,11 @@ async function showFriendSelectionModal() {
           showToast('Please select at least one friend', 'error');
           return;
         }
-        // Capture selectedFriends and full time mode before closing modal
+        // Capture selectedFriends before closing modal
+        // Auto-sending will work 24/7 automatically
         const friendsToSend = [...selectedFriends]; // Create a copy
-        const isFullTime = fullTimeCheckbox.checked;
         closeFriendSelectionModal();
-        proceedWithPhotoSend(friendsToSend, isFullTime);
+        proceedWithPhotoSend(friendsToSend, true); // Always use 24/7 mode
       }
     }, ["Send"])
   ]);
@@ -1162,9 +1146,8 @@ function setupPhotoSendListener() {
       let totalNotFoundCount = 0;
       let errorMessages = [];
       
-      for (let wvIndex = 0; wvIndex < loggedInWebviews.length; wvIndex++) {
-        const wv = loggedInWebviews[wvIndex];
-        
+      // Process all webviews in parallel instead of sequentially
+      const webviewPromises = loggedInWebviews.map(async (wv, wvIndex) => {
         try {
           const webviewId = wv.getAttribute('data-id');
           const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
@@ -1189,11 +1172,6 @@ function setupPhotoSendListener() {
           const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imagesBase64Json}, ${selectedFriendsJson})`);
           
           if (result?.success) {
-            sentCount += result.sentCount || 0;
-            errorCount += result.errorCount || 0;
-            totalFoundCount += result.foundCount || 0;
-            totalNotFoundCount += result.notFoundCount || 0;
-            
             if (window.snapify?.sendPhotoSendProgress) {
               window.snapify.sendPhotoSendProgress({
                 type: 'success',
@@ -1203,11 +1181,15 @@ function setupPhotoSendListener() {
                 result: result
               });
             }
+            return {
+              success: true,
+              sentCount: result.sentCount || 0,
+              errorCount: result.errorCount || 0,
+              foundCount: result.foundCount || 0,
+              notFoundCount: result.notFoundCount || 0
+            };
           } else {
-            errorCount++;
             const errorMsg = result?.error || 'Unknown error';
-            errorMessages.push(errorMsg);
-            
             if (window.snapify?.sendPhotoSendProgress) {
               window.snapify.sendPhotoSendProgress({
                 type: 'error',
@@ -1217,14 +1199,17 @@ function setupPhotoSendListener() {
                 error: errorMsg
               });
             }
+            return {
+              success: false,
+              error: errorMsg,
+              sentCount: 0,
+              errorCount: 1,
+              foundCount: 0,
+              notFoundCount: 0
+            };
           }
-          
-          await new Promise(resolve => setTimeout(resolve, 1200));
         } catch (error) {
-          errorCount++;
           const errorMsg = error.message || String(error);
-          errorMessages.push(errorMsg);
-          
           if (window.snapify?.sendPhotoSendProgress) {
             window.snapify.sendPhotoSendProgress({
               type: 'error',
@@ -1234,6 +1219,35 @@ function setupPhotoSendListener() {
               error: errorMsg
             });
           }
+          return {
+            success: false,
+            error: errorMsg,
+            sentCount: 0,
+            errorCount: 1,
+            foundCount: 0,
+            notFoundCount: 0
+          };
+        }
+      });
+      
+      // Wait for all webviews to complete in parallel
+      const results = await Promise.allSettled(webviewPromises);
+      
+      // Aggregate results from all webviews
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          const data = result.value;
+          sentCount += data.sentCount || 0;
+          errorCount += data.errorCount || 0;
+          totalFoundCount += data.foundCount || 0;
+          totalNotFoundCount += data.notFoundCount || 0;
+          if (data.error) {
+            errorMessages.push(data.error);
+          }
+        } else {
+          errorCount++;
+          const errorMsg = result.reason?.message || String(result.reason) || 'Unknown error';
+          errorMessages.push(errorMsg);
         }
       }
       
