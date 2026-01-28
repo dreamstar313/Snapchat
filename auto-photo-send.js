@@ -259,78 +259,6 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     return true;
   };
   
-  // Helper function to check if a modal is visible/opened
-  const isModalVisible = (element) => {
-    if (!element) return false;
-    const style = window.getComputedStyle(element);
-    return style.display !== 'none' && 
-           style.opacity !== '0' && 
-           element.offsetParent !== null;
-  };
-  
-  // Helper function to check if all modals are closed
-  const areAllModalsClosed = () => {
-    // Check for camera modal (div.Nuu9e)
-    const cameraModal = document.querySelector('div.Nuu9e');
-    if (isModalVisible(cameraModal)) {
-      return false;
-    }
-    
-    // Check for check friend modal (form.tvul8.pebzM)
-    const checkFriendModal = document.querySelector('form.tvul8.pebzM') || 
-                             document.querySelector('form.tvul8') || 
-                             document.querySelector('form.pebzM');
-    if (isModalVisible(checkFriendModal)) {
-      return false;
-    }
-    
-    // Check for photo view modal (button with class xHw7V.T0LP0.STlkX indicates photo view is open)
-    const photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX[title*="Close snap preview"]') ||
-                                 document.querySelector('button.xHw7V.T0LP0.STlkX');
-    if (photoViewBackButton && isModalVisible(photoViewBackButton)) {
-      return false;
-    }
-    
-    return true;
-  };
-  
-  // Helper function to try closing any remaining modals
-  const tryCloseAllModals = async () => {
-    // Try to close check friend modal first (if still open)
-    let checkFriendModal = document.querySelector('form.tvul8.pebzM') || 
-                           document.querySelector('form.tvul8') || 
-                           document.querySelector('form.pebzM');
-    if (isModalVisible(checkFriendModal)) {
-      // Try back button
-      let backButton = checkFriendModal.querySelector('button.tTyKn.DjPBk.eKaL7.Bnaur') ||
-                       checkFriendModal.querySelector('button.tTyKn.DjPBk') ||
-                       checkFriendModal.querySelector('button.tTyKn');
-      if (backButton && backButton.offsetParent !== null) {
-        performRealisticClick(backButton);
-        await delay(200);
-      }
-    }
-    
-    // Try to close photo view modal (if still open)
-    let photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX[title*="Close snap preview"]') ||
-                              document.querySelector('button.xHw7V.T0LP0.STlkX');
-    if (photoViewBackButton && isModalVisible(photoViewBackButton)) {
-      performRealisticClick(photoViewBackButton);
-      await delay(200);
-    }
-    
-    // Try to close camera modal (if still open)
-    let cameraModal = document.querySelector('div.Nuu9e');
-    if (isModalVisible(cameraModal)) {
-      let closeCameraButton = document.querySelector('button.AJ_5h[title*="Turn off camera"]') ||
-                              document.querySelector('button.AJ_5h');
-      if (closeCameraButton && closeCameraButton.offsetParent !== null) {
-        performRealisticClick(closeCameraButton);
-        await delay(200);
-      }
-    }
-  };
-  
   try {
     // Step 1: Load chosen users from "Auto Send Photo" modal (already loaded via selectedFriends parameter)
     if (!selectedFriends || !Array.isArray(selectedFriends) || selectedFriends.length === 0) {
@@ -838,40 +766,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       // Additional delay to ensure send is fully processed
       await delay(300 + delayMs);
       
-      // CRITICAL: Wait for ALL modals to close before returning success
-      // This ensures the next round doesn't start until all steps are complete
-      let allModalsClosed = false;
-      let attempts = 0;
-      const maxAttempts = 50; // Wait up to 5 seconds (50 * 100ms)
-      
-      while (attempts < maxAttempts && !allModalsClosed) {
-        allModalsClosed = areAllModalsClosed();
-        
-        if (!allModalsClosed) {
-          // Try to close any remaining modals
-          await tryCloseAllModals();
-          await delay(100);
-          attempts++;
-        }
-      }
-      
-      // If modals still aren't closed after max attempts, return error
-      if (!allModalsClosed) {
-        const errorMsg = 'Modals did not close after sending. Cannot start next round.';
-        showToast(errorMsg, 5000);
-        return {
-          success: false,
-          sentCount: selectedCount,
-          errorCount: notFoundCount + 1,
-          selectedFriends: selectedFriends.length,
-          foundCount: selectedCount,
-          notFoundCount: notFoundCount,
-          error: errorMsg,
-          message: \`Sent to \${selectedCount} friend\${selectedCount !== 1 ? 's' : ''}, but modals did not close properly.\`
-        };
-      }
-      
-      // All modals are closed, safe to return success
+      // Show success message after confirming Send button was clicked
       const successMessage = \`Successfully sent photo to \${selectedCount} friend\${selectedCount !== 1 ? 's' : ''}. \${notFoundCount > 0 ? notFoundCount + ' friend' + (notFoundCount !== 1 ? 's' : '') + ' not found.' : ''}\`;
       showToast(successMessage, 5000);
       
@@ -885,7 +780,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         message: successMessage
       };
     } else {
-      // Send button not found, go back and close all modals
+      // Send button not found, go back and close
       
       // Back button of check friend modal: <button class="tTyKn DjPBk eKaL7 Bnaur" type="button">…</button>
       let backButton = null;
@@ -944,24 +839,6 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         await delay(200);
     }
     
-    // CRITICAL: Wait for ALL modals to close before returning
-    // This ensures the next round doesn't start until all steps are complete
-    let allModalsClosed = false;
-    let attempts = 0;
-    const maxAttempts = 50; // Wait up to 5 seconds (50 * 100ms)
-    
-    while (attempts < maxAttempts && !allModalsClosed) {
-      allModalsClosed = areAllModalsClosed();
-      
-      if (!allModalsClosed) {
-        // Try to close any remaining modals
-        await tryCloseAllModals();
-        await delay(100);
-        attempts++;
-      }
-    }
-    
-    // Return error (modals should be closed by now, but we still return error for Send button not found)
     return {
         success: false,
         sentCount: 0,

@@ -1054,27 +1054,17 @@ function setup24_7ProgressListener() {
       return;
     }
     
-    // When a round finishes, only start the next round if the previous round was successful
-    // This ensures modals are closed and all steps completed before starting a new round
+    // When a round finishes, start the next round immediately
     if (data.type === 'finished') {
       // Reset sending flag
       autoSend24_7.isSending = false;
       
-      // Check if the round was successful before starting the next one
-      const wasSuccessful = data.result?.success === true;
-      
-      if (wasSuccessful) {
-        // Small delay to ensure everything is cleaned up, then start next round
-        setTimeout(() => {
-          if (autoSend24_7.isActive) {
-            sendPhotoOnce();
-          }
-        }, 1000); // 1 second delay before next round
-      } else {
-        // Round failed (e.g., modals didn't close), stop auto-send to prevent issues
-        showToast('Auto send stopped: Previous round did not complete successfully. Modals may still be open.', 'error');
-        stop24_7AutoSend();
-      }
+      // Small delay to ensure everything is cleaned up, then start next round
+      setTimeout(() => {
+        if (autoSend24_7.isActive) {
+          sendPhotoOnce();
+        }
+      }, 1000); // 1 second delay before next round
     }
   });
   
