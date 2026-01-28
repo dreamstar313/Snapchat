@@ -90,7 +90,8 @@ function topbar(){
   if (autoSend24_7.isActive) {
     buttons.push(
       el("button", { 
-        class: "btn",
+        // Stable selector so updateTopbar() can find it and avoid duplicates
+        class: "btn stop-24-7-btn",
         style: "background: #ff5f57; border-color: #ff5f57; color: #ffffff;",
         onclick: () => {
           stop24_7AutoSend();
@@ -99,7 +100,7 @@ function topbar(){
             startAutoPhotoSend();
           }, 500);
         }
-      }, ["Stop 24/7"])
+      }, ["Stop"])
     );
   }
 
@@ -117,8 +118,16 @@ function updateTopbar() {
     return;
   }
   
-  // Find existing stop button
-  const existingStopBtn = topbar.querySelector('.stop-24-7-btn');
+  // Find existing stop button(s)
+  const stopBtns = topbar.querySelectorAll('.stop-24-7-btn');
+  const existingStopBtn = stopBtns[0] || null;
+
+  // Defensive: if older builds appended multiple stop buttons, keep only the first
+  if (stopBtns.length > 1) {
+    for (let i = 1; i < stopBtns.length; i++) {
+      stopBtns[i].remove();
+    }
+  }
   
   if (autoSend24_7.isActive) {
     // Add stop button if it doesn't exist
@@ -133,14 +142,12 @@ function updateTopbar() {
             startAutoPhotoSend();
           }, 500);
         }
-      }, ["Stop 24/7"]);
+      }, ["Stop"]);
       topbar.appendChild(stopBtn);
     }
   } else {
-    // Remove stop button if it exists
-    if (existingStopBtn) {
-      existingStopBtn.remove();
-    }
+    // Remove stop button(s) if they exist
+    stopBtns.forEach(btn => btn.remove());
   }
 }
 
@@ -1318,10 +1325,11 @@ function updateFooterTime() {
       month: '2-digit',
       day: '2-digit'
     }); // en-CA gives YYYY-MM-DD format
-    const timeString = now.toLocaleTimeString('en-US', { 
-      hour12: false, 
-      hour: '2-digit', 
-      minute: '2-digit', 
+    // 12-hour time with AM/PM (e.g., "2:30:45 PM")
+    const timeString = now.toLocaleTimeString('en-US', {
+      hour12: true,
+      hour: 'numeric',
+      minute: '2-digit',
       second: '2-digit'
     });
     // Get timezone abbreviation

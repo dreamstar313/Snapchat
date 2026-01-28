@@ -184,8 +184,9 @@ html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  background: var(--yellow-light-medium);
-  border-top: 1px solid var(--yellow-light-medium);
+  /* Match the exact top titlebar yellow */
+  background: var(--yellow);
+  border-top: 1px solid var(--yellow);
   padding: 0 16px;
   flex-shrink: 0;
   box-shadow: 0 -2px 8px var(--shadow);
