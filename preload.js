@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld('snapify', {
     ipcRenderer.send('snapify:add-friend-progress', data);
   },
   getPhotoSendScript: () => ipcRenderer.invoke('snapify:getPhotoSendScript'),
+  getImagesBase64: () => ipcRenderer.invoke('snapify:get-images-base64'),
   requestPhotoSend: (delayMs, selectedFriends) => ipcRenderer.send('snapify:request-photo-send', delayMs, selectedFriends),
   onPhotoSendRequest: (callback) => {
     ipcRenderer.on('snapify:photo-send-request', (event, delayMs, imageBase64, selectedFriends) => callback(delayMs, imageBase64, selectedFriends));

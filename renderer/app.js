@@ -1,4 +1,5 @@
-const root = document.getElementById("root");
+// Get root element - will be initialized when DOM is ready
+let root = null;
 
 const SNAP_URL = "https://web.snapchat.com/";
 const DEFAULT_COUNT = 5;
@@ -41,7 +42,8 @@ let state = {
   tiles: [], // {id, idx, partition, }
   fullscreenId: null,
   webviewPreload: null,
-  loggedWebviews: { count: 0, total: 0, details: [] } // Track logged webview info
+  loggedWebviews: { count: 0, total: 0, details: [] }, // Track logged webview info
+  roundCounts: {} // Track round counts per webview: { webviewId: count }
 };
 
 function el(tag, attrs = {}, children = []) {
@@ -71,6 +73,18 @@ function titlebar(){
 }
 
 function topbar(){
+  // Build round count display for logged-in webviews (only if 24/7 is active)
+  const loggedInWebviews = state.loggedWebviews.details.filter(d => d.loggedIn);
+  const roundCountDisplay = loggedInWebviews.length > 0 && autoSend24_7.isActive
+    ?       loggedInWebviews.map(d => {
+        const roundCount = state.roundCounts[d.id] || 0;
+        const webviewTitle = d.title || `Webview ${d.id}`;
+        // Extract number from title (e.g., "Snapchat 1" -> "1")
+        const webviewNum = webviewTitle.match(/\d+/)?.[0] || d.id.slice(0, 4);
+        return `S${webviewNum} : ${roundCount}`;
+      }).join(' | ')
+    : '';
+
   const loggedInfo = el("div", { class: "loggedInfo" }, [
     el("span", { class: "loggedLabel" }, ["Logged: "]),
     el("span", { class: "loggedCount", id: "loggedCount" }, [
@@ -78,8 +92,17 @@ function topbar(){
     ])
   ]);
 
+  // Add round count display if there are logged-in webviews with rounds and 24/7 is active
+  const roundInfo = roundCountDisplay 
+    ? el("div", { class: "roundInfo", id: "roundInfo" }, [
+        el("span", { class: "roundLabel" }, ["Rounds: "]),
+        el("span", { class: "roundCount", id: "roundCount" }, [roundCountDisplay])
+      ])
+    : null;
+
   const buttons = [
     loggedInfo,
+    ...(roundInfo ? [roundInfo] : []),
     el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Refresh Status"]),
     el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Add Friends"]),
     el("button", { class: "btn", onclick: startAutoPhotoSend }, ["Auto Photo Send"]),
@@ -213,6 +236,8 @@ function removeTile(id){
   state.loggedWebviews.total = state.tiles.length;
   // Remove from details if exists
   state.loggedWebviews.details = state.loggedWebviews.details.filter(d => d.id !== id);
+  // Remove round count for this webview
+  delete state.roundCounts[id];
   // Recalculate count
   state.loggedWebviews.count = state.loggedWebviews.details.filter(d => d.loggedIn).length;
   render();
@@ -423,11 +448,27 @@ function renderMain(){
 }
 
 function render(){
-  root.innerHTML = "";
-  root.appendChild(state.stage === "launch" ? renderLaunch() : renderMain());
-  // Update footer time after rendering
-  if (state.stage === "main") {
-    setTimeout(updateFooterTime, 0);
+  if (!root) {
+    console.error('Cannot render: root element not found');
+    return;
+  }
+  
+  try {
+    root.innerHTML = "";
+    const content = state.stage === "launch" ? renderLaunch() : renderMain();
+    if (content) {
+      root.appendChild(content);
+    }
+    
+    // Update footer time after rendering
+    if (state.stage === "main") {
+      setTimeout(updateFooterTime, 0);
+    }
+  } catch (error) {
+    console.error('Error in render function:', error);
+    if (root) {
+      root.innerHTML = '<div style="padding: 20px; color: #ff5f57;">Error rendering app: ' + error.message + '</div>';
+    }
   }
 }
 
@@ -510,6 +551,12 @@ async function checkLoggedWebviews() {
   }
 
   updateLoggedDisplay();
+  
+  // Poll for round counts if 24/7 is active
+  if (autoSend24_7.isActive) {
+    pollRoundCounts();
+  }
+  
   console.log(`Logged webviews: ${state.loggedWebviews.count}/${state.loggedWebviews.total}`);
   console.log('Details:', state.loggedWebviews.details);
 }
@@ -520,6 +567,85 @@ function updateLoggedDisplay() {
   if (loggedCountEl) {
     loggedCountEl.textContent = `${state.loggedWebviews.count || 0}/${state.loggedWebviews.total || 0}`;
   }
+  updateRoundCountDisplay();
+}
+
+// Update the round count display
+function updateRoundCountDisplay() {
+  if (state.stage !== "main") {
+    return;
+  }
+
+  const loggedInWebviews = state.loggedWebviews.details.filter(d => d.loggedIn);
+  const roundCountDisplay = loggedInWebviews.length > 0 && autoSend24_7.isActive
+    ?       loggedInWebviews.map(d => {
+        const roundCount = state.roundCounts[d.id] || 0;
+        const webviewTitle = d.title || `Webview ${d.id}`;
+        // Extract number from title (e.g., "Snapchat 1" -> "1")
+        const webviewNum = webviewTitle.match(/\d+/)?.[0] || d.id.slice(0, 4);
+        return `S${webviewNum} : ${roundCount}`;
+      }).join(' | ')
+    : '';
+
+  const roundCountEl = document.getElementById('roundCount');
+  const roundInfoEl = document.getElementById('roundInfo');
+  
+  if (roundCountDisplay) {
+    if (roundCountEl) {
+      roundCountEl.textContent = roundCountDisplay;
+    } else {
+      // Create round info element if it doesn't exist
+      const topbar = document.querySelector('.topbar');
+      if (topbar && !roundInfoEl) {
+        const roundInfo = el("div", { class: "roundInfo", id: "roundInfo" }, [
+          el("span", { class: "roundLabel" }, ["Rounds: "]),
+          el("span", { class: "roundCount", id: "roundCount" }, [roundCountDisplay])
+        ]);
+        // Insert after loggedInfo
+        const loggedInfo = topbar.querySelector('.loggedInfo');
+        if (loggedInfo) {
+          loggedInfo.insertAdjacentElement('afterend', roundInfo);
+        }
+      }
+    }
+  } else {
+    // Remove round info if no rounds or 24/7 not active
+    if (roundInfoEl) {
+      roundInfoEl.remove();
+    }
+  }
+}
+
+// Poll webviews for round counts
+async function pollRoundCounts() {
+  if (state.stage !== "main" || !autoSend24_7.isActive) {
+    return;
+  }
+
+  const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+  
+  for (const wv of allWebviews) {
+    const webviewId = wv.getAttribute('data-id');
+    if (!webviewId) continue;
+
+    try {
+      // Check if webview has round count stored
+      const roundCountScript = `
+        (function() {
+          return window.__snapifyRoundCount || 0;
+        })();
+      `;
+      
+      const roundCount = await wv.executeJavaScript(roundCountScript).catch(() => 0);
+      if (typeof roundCount === 'number') {
+        state.roundCounts[webviewId] = roundCount;
+      }
+    } catch (error) {
+      // Ignore errors (webview might not be ready)
+    }
+  }
+
+  updateRoundCountDisplay();
 }
 
 // Helper function to check if a webview is logged in
@@ -754,7 +880,8 @@ let autoSend24_7 = {
   selectedFriends: [],
   delayMs: 0,
   isSending: false,
-  progressListener: false
+  progressListener: false,
+  roundCountPollInterval: null
 };
 
 // Show friend selection modal
@@ -988,8 +1115,8 @@ async function proceedWithPhotoSend(selectedFriends, isFullTime = false) {
   }
 }
 
-// Start 24/7 auto send
-function start24_7AutoSend(selectedFriends, delayMs) {
+// Start 24/7 auto send - runs independently in each webview
+async function start24_7AutoSend(selectedFriends, delayMs) {
   // Stop any existing 24/7 sending
   stop24_7AutoSend();
   
@@ -1001,69 +1128,125 @@ function start24_7AutoSend(selectedFriends, delayMs) {
   // Show stop button in topbar
   updateTopbar();
   
-  // Ensure progress listener is set up (it should already be set up at startup)
-  setup24_7ProgressListener();
-  
-  // Send immediately
-  sendPhotoOnce();
-  
-  showToast(`24/7 auto send started. Will start new round immediately after each round completes.`, 'success');
-}
-
-// Send photo once (used by 24/7 mode)
-function sendPhotoOnce() {
-  if (!autoSend24_7.isActive || autoSend24_7.selectedFriends.length === 0) {
+  // Get the photo send script
+  const script = await window.snapify.getPhotoSendScript().catch(() => null);
+  if (!script) {
+    showToast('Failed to load photo send script.', 'error');
+    autoSend24_7.isActive = false;
     return;
   }
   
-  // Mark that we're currently sending (to avoid duplicate sends)
-  autoSend24_7.isSending = true;
-  
-  window.snapify.requestPhotoSend(
-    autoSend24_7.delayMs, 
-    autoSend24_7.selectedFriends
-  );
-}
-
-// Set up listener for photo send progress to trigger next round when finished
-function setup24_7ProgressListener() {
-  if (!window.snapify || !window.snapify.onPhotoSendProgress) {
-    // Retry if snapify isn't ready yet
-    setTimeout(setup24_7ProgressListener, 100);
-    return;
-  }
-  
-  // Only set up once to avoid duplicate listeners
-  if (autoSend24_7.progressListener) {
-    return;
-  }
-  
-  // Set up the progress listener
-  window.snapify.onPhotoSendProgress((data) => {
-    // Only handle if 24/7 mode is active and we're waiting for completion
-    if (!autoSend24_7.isActive || !autoSend24_7.isSending) {
-      return;
+  // Get all logged-in webviews
+  const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+  const loggedInWebviews = [];
+  for (const wv of allWebviews) {
+    if (await isWebviewLoggedIn(wv)) {
+      loggedInWebviews.push(wv);
     }
-    
-    // When a round finishes, start the next round immediately
-    if (data.type === 'finished') {
-      // Reset sending flag
-      autoSend24_7.isSending = false;
+  }
+  
+  if (loggedInWebviews.length === 0) {
+    showToast('No logged-in webviews found.', 'error');
+    autoSend24_7.isActive = false;
+    return;
+  }
+  
+  // Get images
+  const imagesBase64 = await window.snapify.getImagesBase64().catch(() => []);
+  const imagesBase64Json = imagesBase64 && Array.isArray(imagesBase64) && imagesBase64.length > 0 
+    ? JSON.stringify(imagesBase64) 
+    : '[]';
+  const selectedFriendsJson = selectedFriends && Array.isArray(selectedFriends) && selectedFriends.length > 0
+    ? JSON.stringify(selectedFriends)
+    : 'null';
+  
+  // Inject 24/7 script into each webview independently
+  // Each webview will run its own loop without waiting for others
+  const perWebview24_7Script = `
+    (function() {
+      'use strict';
       
-      // Small delay to ensure everything is cleaned up, then start next round
-      setTimeout(() => {
-        if (autoSend24_7.isActive) {
-          sendPhotoOnce();
+      // Stop any existing 24/7 loop
+      if (window.__snapify24_7Interval) {
+        clearInterval(window.__snapify24_7Interval);
+        window.__snapify24_7Interval = null;
+      }
+      if (window.__snapify24_7IsRunning) {
+        window.__snapify24_7IsRunning = false;
+      }
+      
+      const delayMs = ${delayMs || 0};
+      const imagesBase64 = ${imagesBase64Json};
+      const selectedFriends = ${selectedFriendsJson};
+      const photoSendScript = (${script});
+      
+      let isRunning = false;
+      window.__snapify24_7IsRunning = true;
+      window.__snapifyRoundCount = window.__snapifyRoundCount || 0;
+      
+      async function runPhotoSendRound() {
+        // Skip if already running or stopped
+        if (isRunning || !window.__snapify24_7IsRunning) {
+          return;
         }
-      }, 1000); // 1 second delay before next round
-    }
-  });
+        
+        isRunning = true;
+        
+        try {
+          // Execute the photo send script
+          const result = await photoSendScript(delayMs, imagesBase64, selectedFriends);
+          
+          // Increment round count on successful completion
+          if (result && result.success !== false) {
+            window.__snapifyRoundCount = (window.__snapifyRoundCount || 0) + 1;
+          }
+          
+          // Wait a bit before starting next round (even if there was an error)
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        } catch (error) {
+          console.error('24/7 auto send error:', error);
+          // Wait a bit before retrying
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        } finally {
+          isRunning = false;
+          
+          // If still active, schedule next round immediately
+          if (window.__snapify24_7IsRunning) {
+            // Use setTimeout instead of setInterval to avoid overlapping runs
+            setTimeout(runPhotoSendRound, 1000);
+          }
+        }
+      }
+      
+      // Start the first round immediately
+      runPhotoSendRound();
+    })();
+  `;
   
-  autoSend24_7.progressListener = true;
+  // Inject script into each webview
+  for (const wv of loggedInWebviews) {
+    try {
+      await wv.executeJavaScript(perWebview24_7Script);
+      // Initialize round count for this webview
+      const webviewId = wv.getAttribute('data-id');
+      if (webviewId) {
+        state.roundCounts[webviewId] = 0;
+      }
+    } catch (error) {
+      console.error(`Failed to start 24/7 in webview ${wv.getAttribute('data-id')}:`, error);
+    }
+  }
+  
+  // Start polling for round counts
+  if (!autoSend24_7.roundCountPollInterval) {
+    autoSend24_7.roundCountPollInterval = setInterval(pollRoundCounts, 2000); // Poll every 2 seconds
+  }
+  
+  showToast(`24/7 auto send started in ${loggedInWebviews.length} webview(s). Each webview runs independently.`, 'success');
 }
 
 // Stop 24/7 auto send
-function stop24_7AutoSend() {
+async function stop24_7AutoSend() {
   // Check if it was actually active before stopping
   const wasActive = autoSend24_7.isActive;
   
@@ -1072,11 +1255,41 @@ function stop24_7AutoSend() {
     autoSend24_7.intervalId = null;
   }
   
+  // Stop round count polling
+  if (autoSend24_7.roundCountPollInterval) {
+    clearInterval(autoSend24_7.roundCountPollInterval);
+    autoSend24_7.roundCountPollInterval = null;
+  }
+  
   autoSend24_7.isActive = false;
   autoSend24_7.isSending = false;
   autoSend24_7.selectedFriends = [];
   autoSend24_7.delayMs = 0;
   autoSend24_7.progressListener = false;
+  
+  // Stop 24/7 loops in all webviews
+  const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+  const stopScript = `
+    (function() {
+      if (window.__snapify24_7Interval) {
+        clearInterval(window.__snapify24_7Interval);
+        window.__snapify24_7Interval = null;
+      }
+      window.__snapify24_7IsRunning = false;
+    })();
+  `;
+  
+  for (const wv of allWebviews) {
+    try {
+      await wv.executeJavaScript(stopScript);
+    } catch (error) {
+      // Ignore errors (webview might not be ready)
+    }
+  }
+  
+  // Clear round counts (optional - you might want to keep them)
+  // state.roundCounts = {};
+  updateRoundCountDisplay();
   
   // Hide stop button in topbar
   updateTopbar();
@@ -1324,10 +1537,6 @@ function setupPhotoSendListener() {
   }
 }
 
-setupAddFriendsListener();
-setupPhotoSendListener();
-setup24_7ProgressListener(); // Set up 24/7 progress listener at startup
-
 // Update footer time display
 function updateFooterTime() {
   const timeElement = document.getElementById('footerTime');
@@ -1356,8 +1565,55 @@ function updateFooterTime() {
   }
 }
 
-// Update time immediately and then every second
-updateFooterTime();
-setInterval(updateFooterTime, 1000);
+// Initialize app when DOM is ready
+function init() {
+  // Get root element
+  root = document.getElementById("root");
+  
+  // Check if root element exists
+  if (!root) {
+    console.error('Root element not found! Make sure index.html has <div id="root"></div>');
+    // Retry after a short delay
+    setTimeout(init, 100);
+    return;
+  }
+  
+  // Set up listeners (non-blocking, they will retry if snapify isn't ready)
+  setupAddFriendsListener();
+  setupPhotoSendListener();
+  // Note: setup24_7ProgressListener is no longer needed since 24/7 mode runs independently in each webview
+  
+  // Initial render (doesn't require snapify API)
+  try {
+    render();
+  } catch (error) {
+    console.error('Error during initial render:', error);
+    root.innerHTML = '<div style="padding: 20px; color: #ff5f57;">Error loading app: ' + error.message + '</div>';
+    return;
+  }
+  
+  // Load saved session count if snapify is available (non-blocking)
+  if (window.snapify) {
+    window.snapify.getSessionCount().then(count => {
+      if (count && count > 0) {
+        state.count = count;
+        // Re-render with updated count
+        render();
+      }
+    }).catch(() => {
+      // Ignore errors, use default
+    });
+  }
+  
+  // Update time immediately and then every second
+  updateFooterTime();
+  setInterval(updateFooterTime, 1000);
+}
 
-render();
+// Wait for DOM to be ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  // DOM is already ready
+  init();
+}

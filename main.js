@@ -1012,9 +1012,8 @@ ipcMain.on("snapify:add-friend-progress", (event, data) => {
 });
 
 
-// Handle request to auto photo send - broadcast to main window
-ipcMain.on("snapify:request-photo-send", async (event, delayMs, selectedFriends) => {
-  // Read all image files from assets directory and convert to base64 array
+// Helper function to load images from assets directory
+async function loadImagesBase64() {
   const imagesBase64 = [];
   try {
     const assetsDir = path.join(__dirname, "assets");
@@ -1040,6 +1039,18 @@ ipcMain.on("snapify:request-photo-send", async (event, delayMs, selectedFriends)
   } catch (error) {
     // Silently handle directory read errors
   }
+  return imagesBase64;
+}
+
+// Get images base64 array
+ipcMain.handle("snapify:get-images-base64", async () => {
+  return await loadImagesBase64();
+});
+
+// Handle request to auto photo send - broadcast to main window
+ipcMain.on("snapify:request-photo-send", async (event, delayMs, selectedFriends) => {
+  // Read all image files from assets directory and convert to base64 array
+  const imagesBase64 = await loadImagesBase64();
   
   // Send to all windows, but main window (app.js) will handle it
   const allWindows = BrowserWindow.getAllWindows();

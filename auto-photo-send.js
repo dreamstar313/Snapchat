@@ -95,7 +95,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
   };
         
-        // Helper function to perform a realistic click
+        // Helper function to perform a realistic click (without x,y coordinates)
         const performRealisticClick = (element) => {
           if (!element) return false;
           
@@ -106,20 +106,21 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             } catch (e) {}
           }
           
-          // Get element position for accurate mouse events
-          const rect = element.getBoundingClientRect();
-          const x = rect.left + rect.width / 2;
-          const y = rect.top + rect.height / 2;
+          // Try simple click() method first (works for most elements)
+          try {
+            if (element.click && typeof element.click === 'function') {
+              element.click();
+              return true;
+            }
+          } catch (e) {
+            // click() failed, continue with event dispatch
+          }
           
-          // Create and dispatch mouse events in sequence
+          // Create and dispatch mouse events in sequence (without x,y coordinates)
           const mouseDownEvent = new MouseEvent('mousedown', {
             view: window,
             bubbles: true,
             cancelable: true,
-            clientX: x,
-            clientY: y,
-            screenX: x,
-            screenY: y,
             button: 0,
             buttons: 1
           });
@@ -128,10 +129,6 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             view: window,
             bubbles: true,
             cancelable: true,
-            clientX: x,
-            clientY: y,
-            screenX: x,
-            screenY: y,
             button: 0,
             buttons: 0
           });
@@ -140,10 +137,6 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             view: window,
             bubbles: true,
             cancelable: true,
-            clientX: x,
-            clientY: y,
-            screenX: x,
-            screenY: y,
             button: 0,
             buttons: 0,
             detail: 1
@@ -189,8 +182,6 @@ const AUTO_PHOTO_SEND_SCRIPT = `
                   stopPropagation: () => {},
                   type: 'click',
                   persist: () => {},
-                  clientX: x,
-                  clientY: y,
                   button: 0,
                   buttons: 0
                 };
@@ -418,10 +409,17 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           await delay(100);
         
     // Step 4: Click "shot camera button" and display photo
-    // Shot camera button: <button type="button" class="fE2D5">
+    // Shot camera button: <button type="button" class="fE2D5"> or <button type="button" class="FBYjn gK0xL W5dIq">
         let shotButton = null;
         for (let i = 0; i < 15; i++) {
+          // Try multiple selectors for shot button
           shotButton = cameraModal.querySelector('button.fE2D5');
+          if (!shotButton) {
+            shotButton = cameraModal.querySelector('button.FBYjn.gK0xL.W5dIq');
+          }
+          if (!shotButton) {
+            shotButton = cameraModal.querySelector('button.FBYjn');
+          }
           if (shotButton && shotButton.offsetParent !== null) {
             break;
           }
@@ -433,97 +431,203 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
     
     shotButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          await delay(100);
-          
-          // Get element position
-    const rect = shotButton.getBoundingClientRect();
-          const x = rect.left + rect.width / 2;
-          const y = rect.top + rect.height / 2;
-          
-          // Create comprehensive event sequence
-          const pointerDownEvent = new PointerEvent('pointerdown', {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            clientX: x,
-            clientY: y,
-            pointerId: 1,
-            pointerType: 'mouse',
-            button: 0,
-            buttons: 1,
-            isPrimary: true
-          });
-          
-          const pointerUpEvent = new PointerEvent('pointerup', {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            clientX: x,
-            clientY: y,
-            pointerId: 1,
-            pointerType: 'mouse',
-            button: 0,
-            buttons: 0,
-            isPrimary: true
-          });
-          
-          const mouseDownEvent = new MouseEvent('mousedown', {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            clientX: x,
-            clientY: y,
-            screenX: x,
-            screenY: y,
-            button: 0,
-            buttons: 1,
-            detail: 0
-          });
-          
-          const mouseUpEvent = new MouseEvent('mouseup', {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            clientX: x,
-            clientY: y,
-            screenX: x,
-            screenY: y,
-            button: 0,
-            buttons: 0,
-            detail: 1
-          });
-          
-          const clickEvent = new MouseEvent('click', {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            clientX: x,
-            clientY: y,
-            screenX: x,
-            screenY: y,
-            button: 0,
-            buttons: 0,
-            detail: 1
-          });
-          
-    // Get inner div if exists
-    const innerButton = shotButton.querySelector('div[role="button"][tabindex="0"]');
-    const targetElement = innerButton || shotButton;
+    await delay(200);
     
-    targetElement.dispatchEvent(pointerDownEvent);
-    targetElement.dispatchEvent(mouseDownEvent);
-            await delay(30);
-    targetElement.dispatchEvent(pointerUpEvent);
-    targetElement.dispatchEvent(mouseUpEvent);
-    targetElement.dispatchEvent(clickEvent);
-          shotButton.dispatchEvent(pointerDownEvent);
-          shotButton.dispatchEvent(mouseDownEvent);
-          await delay(30);
-          shotButton.dispatchEvent(pointerUpEvent);
-          shotButton.dispatchEvent(mouseUpEvent);
-          shotButton.dispatchEvent(clickEvent);
+    // Enhanced click function for shot button (no x,y coordinates)
+    const clickShotButton = async (button) => {
+      if (!button) return false;
+      
+      // Method 1: Ensure element is visible and ready
+      button.focus();
+      await delay(50);
+      
+      // Method 2: Try native click() multiple times
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          if (button.click && typeof button.click === 'function') {
+            button.click();
+            await delay(100);
+            // Check if photo appeared (indicates success)
+            const photoImg = document.querySelector('img.VcjuA');
+            if (photoImg && photoImg.src) {
+              return true;
+            }
+          }
+        } catch (e) {
+          // Continue to next method
+        }
+      }
+      
+      // Method 3: Try React onClick handler directly
+      try {
+        const reactKey = Object.keys(button).find(key => 
+          key.startsWith('__reactFiber') || 
+          key.startsWith('__reactInternalInstance') ||
+          key.startsWith('__reactContainer')
+        );
+        
+        if (reactKey && button[reactKey]) {
+          const reactFiber = button[reactKey];
+          let onClickHandler = null;
           
-          await delay(300 + delayMs);
+          // Search for onClick in various React structures
+          if (reactFiber && reactFiber.memoizedProps && reactFiber.memoizedProps.onClick) {
+            onClickHandler = reactFiber.memoizedProps.onClick;
+          } else if (reactFiber && reactFiber.return && reactFiber.return.memoizedProps && reactFiber.return.memoizedProps.onClick) {
+            onClickHandler = reactFiber.return.memoizedProps.onClick;
+          } else if (reactFiber && reactFiber.stateNode && reactFiber.stateNode.props && reactFiber.stateNode.props.onClick) {
+            onClickHandler = reactFiber.stateNode.props.onClick;
+          }
+          
+          // Also check child elements
+          if (!onClickHandler) {
+            const innerButton = button.querySelector('div[role="button"][tabindex="0"]');
+            if (innerButton) {
+              const innerReactKey = Object.keys(innerButton).find(key => 
+                key.startsWith('__reactFiber') || 
+                key.startsWith('__reactInternalInstance')
+              );
+              if (innerReactKey && innerButton[innerReactKey]) {
+                const innerFiber = innerButton[innerReactKey];
+                if (innerFiber && innerFiber.memoizedProps && innerFiber.memoizedProps.onClick) {
+                  onClickHandler = innerFiber.memoizedProps.onClick;
+                }
+              }
+            }
+          }
+          
+          if (onClickHandler) {
+            const syntheticEvent = {
+              target: button,
+              currentTarget: button,
+              bubbles: true,
+              cancelable: true,
+              defaultPrevented: false,
+              eventPhase: 3,
+              isTrusted: false,
+              preventDefault: () => {},
+              stopPropagation: () => {},
+              type: 'click',
+              persist: () => {},
+              button: 0,
+              buttons: 0
+            };
+            onClickHandler(syntheticEvent);
+            await delay(100);
+            const photoImg = document.querySelector('img.VcjuA');
+            if (photoImg && photoImg.src) {
+              return true;
+            }
+          }
+        }
+      } catch (e) {
+        // React handler failed, continue
+      }
+      
+      // Method 4: Try clicking inner element if exists
+      const innerButton = button.querySelector('div[role="button"][tabindex="0"]');
+      if (innerButton) {
+        try {
+          if (innerButton.click && typeof innerButton.click === 'function') {
+            innerButton.click();
+            await delay(100);
+            const photoImg = document.querySelector('img.VcjuA');
+            if (photoImg && photoImg.src) {
+              return true;
+            }
+          }
+        } catch (e) {}
+      }
+      
+      // Method 5: Comprehensive event sequence (without coordinates)
+      try {
+        const pointerDownEvent = new PointerEvent('pointerdown', {
+          view: window,
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'mouse',
+          button: 0,
+          buttons: 1,
+          isPrimary: true
+        });
+        
+        const pointerUpEvent = new PointerEvent('pointerup', {
+          view: window,
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'mouse',
+          button: 0,
+          buttons: 0,
+          isPrimary: true
+        });
+        
+        const mouseDownEvent = new MouseEvent('mousedown', {
+          view: window,
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          detail: 0
+        });
+        
+        const mouseUpEvent = new MouseEvent('mouseup', {
+          view: window,
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 0,
+          detail: 1
+        });
+        
+        const clickEvent = new MouseEvent('click', {
+          view: window,
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 0,
+          detail: 1
+        });
+        
+        // Dispatch to both button and inner element
+        const targetElement = innerButton || button;
+        targetElement.dispatchEvent(pointerDownEvent);
+        targetElement.dispatchEvent(mouseDownEvent);
+        await delay(30);
+        targetElement.dispatchEvent(pointerUpEvent);
+        targetElement.dispatchEvent(mouseUpEvent);
+        targetElement.dispatchEvent(clickEvent);
+        
+        // Also dispatch to main button
+        if (innerButton) {
+          button.dispatchEvent(pointerDownEvent);
+          button.dispatchEvent(mouseDownEvent);
+          await delay(30);
+          button.dispatchEvent(pointerUpEvent);
+          button.dispatchEvent(mouseUpEvent);
+          button.dispatchEvent(clickEvent);
+        }
+        
+        await delay(100);
+        const photoImg = document.querySelector('img.VcjuA');
+        if (photoImg && photoImg.src) {
+          return true;
+        }
+      } catch (e) {
+        // Event dispatch failed
+      }
+      
+      // Method 6: Try performRealisticClick as last resort
+      performRealisticClick(button);
+      await delay(100);
+      
+      return true;
+    };
+    
+    // Execute enhanced click
+    await clickShotButton(shotButton);
+    await delay(300 + delayMs);
         
     // Wait for photo to appear and replace with prepared image
     // Photo tag: <img class="VcjuA" src="blob:https://www.snapchat.com/...">
