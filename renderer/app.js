@@ -1244,9 +1244,8 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
             // Execute the photo send script
             const result = await photoSendScript(imagesBase64, selectedFriends);
             
-            // Increment round count only on successful send (not recovery scenarios)
-            // A successful send must have success === true AND sentCount > 0
-            if (result && result.success === true && result.sentCount > 0) {
+            // Increment round count on successful completion
+            if (result && result.success !== false) {
               window.__snapifyRoundCount = (window.__snapifyRoundCount || 0) + 1;
             }
           } catch (error) {
