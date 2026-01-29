@@ -42,8 +42,7 @@ let state = {
   tiles: [], // {id, idx, partition, }
   fullscreenId: null,
   webviewPreload: null,
-  loggedWebviews: { count: 0, total: 0, details: [] }, // Track logged webview info
-  roundCounts: {} // Track round counts per webview: { webviewId: count }
+  loggedWebviews: { count: 0, total: 0, details: [] } // Track logged webview info
 };
 
 function el(tag, attrs = {}, children = []) {
@@ -73,33 +72,13 @@ function titlebar(){
 }
 
 function topbar(){
-  // Build round count display for logged-in webviews (only if 24/7 is active)
-  const loggedInWebviews = state.loggedWebviews.details.filter(d => d.loggedIn);
-  const roundCountDisplay = loggedInWebviews.length > 0 && autoSend24_7.isActive
-    ?       loggedInWebviews.map(d => {
-        const roundCount = state.roundCounts[d.id] || 0;
-        const webviewTitle = d.title || `Webview ${d.id}`;
-        // Extract number from title (e.g., "Snapchat 1" -> "1")
-        const webviewNum = webviewTitle.match(/\d+/)?.[0] || d.id.slice(0, 4);
-        return `S${webviewNum}:${roundCount}`;
-      }).join(' ')
-    : '';
-
-  // Combined logged and round info display
+  // Combined logged info display
   const combinedInfoChildren = [
     el("span", { class: "loggedLabel" }, ["Logged: "]),
     el("span", { class: "loggedCount", id: "loggedCount" }, [
       `${state.loggedWebviews.count || 0}/${state.loggedWebviews.total || 0}`
     ])
   ];
-  
-  if (roundCountDisplay) {
-    combinedInfoChildren.push(
-      el("span", { style: "margin: 0 8px; color: var(--text-secondary);" }, [" "]),
-      el("span", { class: "roundLabel" }, ["Round: "]),
-      el("span", { class: "roundCount", id: "roundCount" }, [roundCountDisplay])
-    );
-  }
   
   const combinedInfo = el("div", { class: "combinedInfo", id: "combinedInfo" }, combinedInfoChildren);
 
@@ -238,8 +217,6 @@ function removeTile(id){
   state.loggedWebviews.total = state.tiles.length;
   // Remove from details if exists
   state.loggedWebviews.details = state.loggedWebviews.details.filter(d => d.id !== id);
-  // Remove round count for this webview
-  delete state.roundCounts[id];
   // Recalculate count
   state.loggedWebviews.count = state.loggedWebviews.details.filter(d => d.loggedIn).length;
   render();
@@ -573,11 +550,6 @@ async function checkLoggedWebviews() {
 
   updateLoggedDisplay();
   
-  // Poll for round counts if 24/7 is active
-  if (autoSend24_7.isActive) {
-    pollRoundCounts();
-  }
-  
   console.log(`Logged webviews: ${state.loggedWebviews.count}/${state.loggedWebviews.total}`);
   console.log('Details:', state.loggedWebviews.details);
 }
@@ -588,97 +560,8 @@ function updateLoggedDisplay() {
   if (loggedCountEl) {
     loggedCountEl.textContent = `${state.loggedWebviews.count || 0}/${state.loggedWebviews.total || 0}`;
   }
-  updateRoundCountDisplay();
 }
 
-// Update the round count display
-function updateRoundCountDisplay() {
-  if (state.stage !== "main") {
-    return;
-  }
-
-  const loggedInWebviews = state.loggedWebviews.details.filter(d => d.loggedIn);
-  const roundCountDisplay = loggedInWebviews.length > 0 && autoSend24_7.isActive
-    ?       loggedInWebviews.map(d => {
-        const roundCount = state.roundCounts[d.id] || 0;
-        const webviewTitle = d.title || `Webview ${d.id}`;
-        // Extract number from title (e.g., "Snapchat 1" -> "1")
-        const webviewNum = webviewTitle.match(/\d+/)?.[0] || d.id.slice(0, 4);
-        return `S${webviewNum}:${roundCount}`;
-      }).join(' ')
-    : '';
-
-  const roundCountEl = document.getElementById('roundCount');
-  const combinedInfoEl = document.getElementById('combinedInfo');
-  
-  if (roundCountDisplay) {
-    if (roundCountEl) {
-      roundCountEl.textContent = roundCountDisplay;
-    } else {
-      // Create round count element if it doesn't exist within combinedInfo
-      if (combinedInfoEl && !roundCountEl) {
-        const separator = el("span", { style: "margin: 0 8px; color: var(--text-secondary);" }, [" "]);
-        const roundLabel = el("span", { class: "roundLabel" }, ["Round: "]);
-        const roundCount = el("span", { class: "roundCount", id: "roundCount" }, [roundCountDisplay]);
-        combinedInfoEl.appendChild(separator);
-        combinedInfoEl.appendChild(roundLabel);
-        combinedInfoEl.appendChild(roundCount);
-      }
-    }
-  } else {
-    // Remove round info if no rounds or 24/7 not active
-    if (roundCountEl) {
-      const roundLabelEl = combinedInfoEl ? combinedInfoEl.querySelector('.roundLabel') : null;
-      // Find separator (the span before roundLabel)
-      let separator = null;
-      if (roundLabelEl && roundLabelEl.previousElementSibling) {
-        const prev = roundLabelEl.previousElementSibling;
-        if (prev.tagName === 'SPAN' && prev.textContent.trim() === '') {
-          separator = prev;
-        }
-      }
-      if (roundLabelEl) {
-        roundLabelEl.remove();
-      }
-      if (separator) {
-        separator.remove();
-      }
-      roundCountEl.remove();
-    }
-  }
-}
-
-// Poll webviews for round counts
-async function pollRoundCounts() {
-  if (state.stage !== "main" || !autoSend24_7.isActive) {
-    return;
-  }
-
-  const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
-  
-  for (const wv of allWebviews) {
-    const webviewId = wv.getAttribute('data-id');
-    if (!webviewId) continue;
-
-    try {
-      // Check if webview has round count stored
-      const roundCountScript = `
-        (function() {
-          return window.__snapifyRoundCount || 0;
-        })();
-      `;
-      
-      const roundCount = await wv.executeJavaScript(roundCountScript).catch(() => 0);
-      if (typeof roundCount === 'number') {
-        state.roundCounts[webviewId] = roundCount;
-      }
-    } catch (error) {
-      // Ignore errors (webview might not be ready)
-    }
-  }
-
-  updateRoundCountDisplay();
-}
 
 // Helper function to check if a webview is logged in
 // Checks for the user settings button (class="D8ovh" id="downshift-0-toggle-button")
@@ -912,8 +795,7 @@ let autoSend24_7 = {
   selectedFriends: [],
   delayMs: 0,
   isSending: false,
-  progressListener: false,
-  roundCountPollInterval: null
+  progressListener: false
 };
 
 // Show friend selection modal
@@ -1218,7 +1100,6 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
         
         let isRunning = false;
         window.__snapify24_7IsRunning = true;
-        window.__snapifyRoundCount = window.__snapifyRoundCount || 0;
         
         // Prevent throttling by keeping page active
         // Use requestAnimationFrame to keep the page active even when scrolled out of viewport
@@ -1243,11 +1124,6 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
           try {
             // Execute the photo send script
             const result = await photoSendScript(imagesBase64, selectedFriends);
-            
-            // Increment round count on successful completion
-            if (result && result.success !== false) {
-              window.__snapifyRoundCount = (window.__snapifyRoundCount || 0) + 1;
-            }
           } catch (error) {
             console.error('24/7 auto send error:', error);
           } finally {
@@ -1270,19 +1146,9 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
   for (const wv of loggedInWebviews) {
     try {
       await wv.executeJavaScript(perWebview24_7Script);
-      // Initialize round count for this webview
-      const webviewId = wv.getAttribute('data-id');
-      if (webviewId) {
-        state.roundCounts[webviewId] = 0;
-      }
     } catch (error) {
       console.error(`Failed to start 24/7 in webview ${wv.getAttribute('data-id')}:`, error);
     }
-  }
-  
-  // Start polling for round counts
-  if (!autoSend24_7.roundCountPollInterval) {
-    autoSend24_7.roundCountPollInterval = setInterval(pollRoundCounts, 2000); // Poll every 2 seconds
   }
   
   showToast(`24/7 auto send started in ${loggedInWebviews.length} webview(s). Each webview runs independently.`, 'success');
@@ -1296,12 +1162,6 @@ async function stop24_7AutoSend() {
   if (autoSend24_7.intervalId) {
     clearInterval(autoSend24_7.intervalId);
     autoSend24_7.intervalId = null;
-  }
-  
-  // Stop round count polling
-  if (autoSend24_7.roundCountPollInterval) {
-    clearInterval(autoSend24_7.roundCountPollInterval);
-    autoSend24_7.roundCountPollInterval = null;
   }
   
   autoSend24_7.isActive = false;
@@ -1334,10 +1194,6 @@ async function stop24_7AutoSend() {
       // Ignore errors (webview might not be ready)
     }
   }
-  
-  // Clear round counts (optional - you might want to keep them)
-  // state.roundCounts = {};
-  updateRoundCountDisplay();
   
   // Hide stop button in topbar
   updateTopbar();

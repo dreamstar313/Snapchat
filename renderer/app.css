@@ -144,30 +144,6 @@ html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-
   text-align: center;
 }
 
-.roundInfo{
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  background: var(--panel2);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.roundLabel{
-  color: var(--text-secondary);
-}
-
-.roundCount{
-  color: var(--yellow-medium);
-  font-weight: 700;
-  min-width: 60px;
-  text-align: center;
-  font-family: 'Courier New', monospace;
-}
 
 .btn{
   background: var(--yellow-medium);
