@@ -103,6 +103,21 @@ html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-
   z-index: 90;
 }
 
+.combinedInfo{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-right: auto;
+  margin-left: 16px;
+}
+
 .loggedInfo{
   display: flex;
   align-items: center;

@@ -81,28 +81,30 @@ function topbar(){
         const webviewTitle = d.title || `Webview ${d.id}`;
         // Extract number from title (e.g., "Snapchat 1" -> "1")
         const webviewNum = webviewTitle.match(/\d+/)?.[0] || d.id.slice(0, 4);
-        return `S${webviewNum} : ${roundCount}`;
-      }).join(' | ')
+        return `S${webviewNum}:${roundCount}`;
+      }).join(' ')
     : '';
 
-  const loggedInfo = el("div", { class: "loggedInfo" }, [
+  // Combined logged and round info display
+  const combinedInfoChildren = [
     el("span", { class: "loggedLabel" }, ["Logged: "]),
     el("span", { class: "loggedCount", id: "loggedCount" }, [
       `${state.loggedWebviews.count || 0}/${state.loggedWebviews.total || 0}`
     ])
-  ]);
-
-  // Add round count display if there are logged-in webviews with rounds and 24/7 is active
-  const roundInfo = roundCountDisplay 
-    ? el("div", { class: "roundInfo", id: "roundInfo" }, [
-        el("span", { class: "roundLabel" }, ["Rounds: "]),
-        el("span", { class: "roundCount", id: "roundCount" }, [roundCountDisplay])
-      ])
-    : null;
+  ];
+  
+  if (roundCountDisplay) {
+    combinedInfoChildren.push(
+      el("span", { style: "margin: 0 8px; color: var(--text-secondary);" }, [" "]),
+      el("span", { class: "roundLabel" }, ["Round: "]),
+      el("span", { class: "roundCount", id: "roundCount" }, [roundCountDisplay])
+    );
+  }
+  
+  const combinedInfo = el("div", { class: "combinedInfo", id: "combinedInfo" }, combinedInfoChildren);
 
   const buttons = [
-    loggedInfo,
-    ...(roundInfo ? [roundInfo] : []),
+    combinedInfo,
     el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Refresh Status"]),
     el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Add Friends"]),
     el("button", { class: "btn", onclick: startAutoPhotoSend }, ["Auto Photo Send"]),
@@ -602,35 +604,46 @@ function updateRoundCountDisplay() {
         const webviewTitle = d.title || `Webview ${d.id}`;
         // Extract number from title (e.g., "Snapchat 1" -> "1")
         const webviewNum = webviewTitle.match(/\d+/)?.[0] || d.id.slice(0, 4);
-        return `S${webviewNum} : ${roundCount}`;
-      }).join(' | ')
+        return `S${webviewNum}:${roundCount}`;
+      }).join(' ')
     : '';
 
   const roundCountEl = document.getElementById('roundCount');
-  const roundInfoEl = document.getElementById('roundInfo');
+  const combinedInfoEl = document.getElementById('combinedInfo');
   
   if (roundCountDisplay) {
     if (roundCountEl) {
       roundCountEl.textContent = roundCountDisplay;
     } else {
-      // Create round info element if it doesn't exist
-      const topbar = document.querySelector('.topbar');
-      if (topbar && !roundInfoEl) {
-        const roundInfo = el("div", { class: "roundInfo", id: "roundInfo" }, [
-          el("span", { class: "roundLabel" }, ["Rounds: "]),
-          el("span", { class: "roundCount", id: "roundCount" }, [roundCountDisplay])
-        ]);
-        // Insert after loggedInfo
-        const loggedInfo = topbar.querySelector('.loggedInfo');
-        if (loggedInfo) {
-          loggedInfo.insertAdjacentElement('afterend', roundInfo);
-        }
+      // Create round count element if it doesn't exist within combinedInfo
+      if (combinedInfoEl && !roundCountEl) {
+        const separator = el("span", { style: "margin: 0 8px; color: var(--text-secondary);" }, [" "]);
+        const roundLabel = el("span", { class: "roundLabel" }, ["Round: "]);
+        const roundCount = el("span", { class: "roundCount", id: "roundCount" }, [roundCountDisplay]);
+        combinedInfoEl.appendChild(separator);
+        combinedInfoEl.appendChild(roundLabel);
+        combinedInfoEl.appendChild(roundCount);
       }
     }
   } else {
     // Remove round info if no rounds or 24/7 not active
-    if (roundInfoEl) {
-      roundInfoEl.remove();
+    if (roundCountEl) {
+      const roundLabelEl = combinedInfoEl ? combinedInfoEl.querySelector('.roundLabel') : null;
+      // Find separator (the span before roundLabel)
+      let separator = null;
+      if (roundLabelEl && roundLabelEl.previousElementSibling) {
+        const prev = roundLabelEl.previousElementSibling;
+        if (prev.tagName === 'SPAN' && prev.textContent.trim() === '') {
+          separator = prev;
+        }
+      }
+      if (roundLabelEl) {
+        roundLabelEl.remove();
+      }
+      if (separator) {
+        separator.remove();
+      }
+      roundCountEl.remove();
     }
   }
 }
@@ -1231,8 +1244,9 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
             // Execute the photo send script
             const result = await photoSendScript(imagesBase64, selectedFriends);
             
-            // Increment round count on successful completion
-            if (result && result.success !== false) {
+            // Increment round count only on successful send (not recovery scenarios)
+            // A successful send must have success === true AND sentCount > 0
+            if (result && result.success === true && result.sentCount > 0) {
               window.__snapifyRoundCount = (window.__snapifyRoundCount || 0) + 1;
             }
           } catch (error) {
