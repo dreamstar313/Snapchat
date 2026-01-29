@@ -34,7 +34,9 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      webviewTag: true
+      webviewTag: true,
+      // Prevent background throttling to ensure webviews stay active
+      backgroundThrottling: false
     }
   });
 
@@ -64,6 +66,11 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   createWindow();
+  
+  // Focus window when it's ready to ensure webviews are active
+  win.once('ready-to-show', () => {
+    win.focus();
+  });
 
   // Set up User-Agent spoofing for all webview partitions
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
@@ -72,7 +79,15 @@ app.whenReady().then(async () => {
   });
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    } else {
+      // Focus existing window when app is activated (e.g., clicking taskbar icon)
+      const allWindows = BrowserWindow.getAllWindows();
+      if (allWindows.length > 0) {
+        allWindows[0].focus();
+      }
+    }
   });
 });
 
@@ -218,6 +233,11 @@ ipcMain.on("snapify:window-control", (event, action) => {
     if (w.isMaximized()) w.unmaximize();
     else w.maximize();
   } else if (action === "close") w.close();
+  else if (action === "focus") {
+    w.focus();
+    // Also show the window if it's hidden
+    if (!w.isVisible()) w.show();
+  }
 });
 
 
@@ -1045,22 +1065,6 @@ async function loadImagesBase64() {
 // Get images base64 array
 ipcMain.handle("snapify:get-images-base64", async () => {
   return await loadImagesBase64();
-});
-
-// Handle request to auto photo send - broadcast to main window
-ipcMain.on("snapify:request-photo-send", async (event, delayMs, selectedFriends) => {
-  // Read all image files from assets directory and convert to base64 array
-  const imagesBase64 = await loadImagesBase64();
-  
-  // Send to all windows, but main window (app.js) will handle it
-  const allWindows = BrowserWindow.getAllWindows();
-  for (const win of allWindows) {
-    if (win && !win.isDestroyed()) {
-      // Ensure selectedFriends is passed correctly (don't convert to null if it's an empty array)
-      const friendsToSend = selectedFriends || null;
-      win.webContents.send('snapify:photo-send-request', delayMs, imagesBase64, friendsToSend);
-    }
-  }
 });
 
 // Handle progress updates from main window for photo sending

@@ -7,6 +7,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('snapify', {
   // Window chrome
   windowControl: (action) => ipcRenderer.send('snapify:window-control', action),
+  focusWindow: () => ipcRenderer.send('snapify:window-control', 'focus'),
   resizeMain: () => ipcRenderer.send('snapify:resize-main'),
 
   // Session count (1–10)
@@ -66,10 +67,6 @@ contextBridge.exposeInMainWorld('snapify', {
   },
   getPhotoSendScript: () => ipcRenderer.invoke('snapify:getPhotoSendScript'),
   getImagesBase64: () => ipcRenderer.invoke('snapify:get-images-base64'),
-  requestPhotoSend: (delayMs, selectedFriends) => ipcRenderer.send('snapify:request-photo-send', delayMs, selectedFriends),
-  onPhotoSendRequest: (callback) => {
-    ipcRenderer.on('snapify:photo-send-request', (event, delayMs, imageBase64, selectedFriends) => callback(delayMs, imageBase64, selectedFriends));
-  },
   onPhotoSendProgress: (callback) => {
     ipcRenderer.on('snapify:photo-send-progress', (event, data) => callback(data));
   },

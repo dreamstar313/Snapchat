@@ -1069,7 +1069,7 @@ async function showFriendSelectionModal() {
         // Auto-sending will work 24/7 automatically
         const friendsToSend = [...selectedFriends]; // Create a copy
         closeFriendSelectionModal();
-        proceedWithPhotoSend(friendsToSend, true); // Always use 24/7 mode
+        proceedWithPhotoSend(friendsToSend);
       }
     }, ["Send"])
   ]);
@@ -1117,7 +1117,7 @@ function closeFriendSelectionModal() {
   // This allows proceedWithPhotoSend to access the selected friends
 }
 
-async function proceedWithPhotoSend(selectedFriends, isFullTime = false) {
+async function proceedWithPhotoSend(selectedFriends) {
   if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
     return;
   }
@@ -1125,19 +1125,24 @@ async function proceedWithPhotoSend(selectedFriends, isFullTime = false) {
   // Get delay setting
   const delayMs = await window.snapify.getDelayMs().catch(() => 0);
   
-  if (isFullTime) {
-    // Start 24/7 mode
-    start24_7AutoSend(selectedFriends, delayMs);
-  } else {
-    // Single send
-    window.snapify.requestPhotoSend(delayMs, selectedFriends);
-  }
+  // Start 24/7 mode
+  start24_7AutoSend(selectedFriends, delayMs);
 }
 
 // Start 24/7 auto send - runs independently in each webview
 async function start24_7AutoSend(selectedFriends, delayMs) {
   // Stop any existing 24/7 sending
   stop24_7AutoSend();
+  
+  // Focus the window to ensure webviews are active (especially when scrolled out of viewport)
+  // This prevents Electron from throttling JavaScript execution in background webviews
+  try {
+    if (window.snapify && window.snapify.focusWindow) {
+      window.snapify.focusWindow();
+    }
+  } catch (e) {
+    console.warn('Failed to focus window:', e);
+  }
   
   // Store state
   autoSend24_7.isActive = true;
@@ -1179,63 +1184,74 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
     ? JSON.stringify(selectedFriends)
     : 'null';
   
-  // Inject 24/7 script into each webview independently
-  // Each webview will run its own loop without waiting for others
-  const perWebview24_7Script = `
-    (function() {
-      'use strict';
-      
-      // Stop any existing 24/7 loop
-      if (window.__snapify24_7Interval) {
-        clearInterval(window.__snapify24_7Interval);
-        window.__snapify24_7Interval = null;
-      }
-      if (window.__snapify24_7IsRunning) {
-        window.__snapify24_7IsRunning = false;
-      }
-      
-      const delayMs = ${delayMs || 0};
-      const imagesBase64 = ${imagesBase64Json};
-      const selectedFriends = ${selectedFriendsJson};
-      const photoSendScript = (${script});
-      
-      let isRunning = false;
-      window.__snapify24_7IsRunning = true;
-      window.__snapifyRoundCount = window.__snapifyRoundCount || 0;
-      
-      async function runPhotoSendRound() {
-        // Skip if already running or stopped
-        if (isRunning || !window.__snapify24_7IsRunning) {
-          return;
+    // Inject 24/7 script into each webview independently
+    // Each webview will run its own loop without waiting for others
+    const perWebview24_7Script = `
+      (function() {
+        'use strict';
+        
+        // Stop any existing 24/7 loop
+        if (window.__snapify24_7Interval) {
+          clearInterval(window.__snapify24_7Interval);
+          window.__snapify24_7Interval = null;
+        }
+        if (window.__snapify24_7IsRunning) {
+          window.__snapify24_7IsRunning = false;
         }
         
-        isRunning = true;
+        const imagesBase64 = ${imagesBase64Json};
+        const selectedFriends = ${selectedFriendsJson};
+        const photoSendScript = (${script});
         
-        try {
-          // Execute the photo send script
-          const result = await photoSendScript(delayMs, imagesBase64, selectedFriends);
-          
-          // Increment round count on successful completion
-          if (result && result.success !== false) {
-            window.__snapifyRoundCount = (window.__snapifyRoundCount || 0) + 1;
+        let isRunning = false;
+        window.__snapify24_7IsRunning = true;
+        window.__snapifyRoundCount = window.__snapifyRoundCount || 0;
+        
+        // Prevent throttling by keeping page active
+        // Use requestAnimationFrame to keep the page active even when scrolled out of viewport
+        function keepPageActive() {
+          if (!window.__snapify24_7IsRunning) return;
+          requestAnimationFrame(() => {
+            if (window.__snapify24_7IsRunning) {
+              window.__snapifyRafId = setTimeout(keepPageActive, 100);
+            }
+          });
+        }
+        keepPageActive();
+        
+        async function runPhotoSendRound() {
+          // Skip if already running or stopped
+          if (isRunning || !window.__snapify24_7IsRunning) {
+            return;
           }
-        } catch (error) {
-          console.error('24/7 auto send error:', error);
-        } finally {
-          isRunning = false;
           
-          // If still active, schedule next round immediately
-          if (window.__snapify24_7IsRunning) {
-            // Use setTimeout instead of setInterval to avoid overlapping runs
-            setTimeout(runPhotoSendRound, 0);
+          isRunning = true;
+          
+          try {
+            // Execute the photo send script
+            const result = await photoSendScript(imagesBase64, selectedFriends);
+            
+            // Increment round count on successful completion
+            if (result && result.success !== false) {
+              window.__snapifyRoundCount = (window.__snapifyRoundCount || 0) + 1;
+            }
+          } catch (error) {
+            console.error('24/7 auto send error:', error);
+          } finally {
+            isRunning = false;
+            
+            // If still active, schedule next round immediately
+            if (window.__snapify24_7IsRunning) {
+              // Use setTimeout instead of setInterval to avoid overlapping runs
+              setTimeout(runPhotoSendRound, 0);
+            }
           }
         }
-      }
-      
-      // Start the first round immediately
-      runPhotoSendRound();
-    })();
-  `;
+        
+        // Start the first round immediately
+        runPhotoSendRound();
+      })();
+    `;
   
   // Inject script into each webview
   for (const wv of loggedInWebviews) {
@@ -1290,6 +1306,11 @@ async function stop24_7AutoSend() {
         window.__snapify24_7Interval = null;
       }
       window.__snapify24_7IsRunning = false;
+      // Clean up any animation frames used to keep page active
+      if (window.__snapifyRafId) {
+        clearTimeout(window.__snapifyRafId);
+        window.__snapifyRafId = null;
+      }
     })();
   `;
   
@@ -1324,232 +1345,6 @@ async function startAutoPhotoSend() {
   await showFriendSelectionModal();
 }
 
-// Listen for photo send requests
-function setupPhotoSendListener() {
-  if (!window.snapify) {
-    setTimeout(setupPhotoSendListener, 100);
-    return;
-  }
-  
-  if (window.snapify.onPhotoSendRequest) {
-    window.snapify.onPhotoSendRequest(async (delayMs, imagesBase64, selectedFriends) => {
-      const script = await window.snapify.getPhotoSendScript().catch(() => null);
-      if (!script) {
-        return;
-      }
-      
-      const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
-      if (allWebviews.length === 0) {
-        return;
-      }
-      
-      const loggedInWebviews = [];
-      for (const wv of allWebviews) {
-        if (await isWebviewLoggedIn(wv)) {
-          loggedInWebviews.push(wv);
-        }
-      }
-      
-      if (loggedInWebviews.length === 0) {
-        if (window.snapify?.sendPhotoSendProgress) {
-          window.snapify.sendPhotoSendProgress({ 
-            type: 'finished',
-            error: 'No logged-in webviews found'
-          });
-        }
-        return;
-      }
-      
-      if (window.snapify?.sendPhotoSendProgress) {
-        window.snapify.sendPhotoSendProgress({ 
-          type: 'started', 
-          webviewCount: loggedInWebviews.length 
-        });
-      }
-      
-      let sentCount = 0;
-      let errorCount = 0;
-      let totalFoundCount = 0;
-      let totalNotFoundCount = 0;
-      let errorMessages = [];
-      
-      // Process all webviews in parallel instead of sequentially
-      const webviewPromises = loggedInWebviews.map(async (wv, wvIndex) => {
-        try {
-          const webviewId = wv.getAttribute('data-id');
-          const webviewTitle = wv.getAttribute('data-title') || `Webview ${webviewId}`;
-          
-          if (window.snapify?.sendPhotoSendProgress) {
-            window.snapify.sendPhotoSendProgress({
-              type: 'processing',
-              webviewId: webviewId,
-              webviewTitle: webviewTitle,
-              webviewIndex: wvIndex
-            });
-          }
-          
-          const imagesBase64Json = imagesBase64 && Array.isArray(imagesBase64) && imagesBase64.length > 0 
-            ? JSON.stringify(imagesBase64) 
-            : '[]';
-          
-          const selectedFriendsJson = selectedFriends && Array.isArray(selectedFriends) && selectedFriends.length > 0
-            ? JSON.stringify(selectedFriends)
-            : 'null';
-          
-          const result = await wv.executeJavaScript(`(${script})(${delayMs || 0}, ${imagesBase64Json}, ${selectedFriendsJson})`);
-          
-          if (result?.success) {
-            if (window.snapify?.sendPhotoSendProgress) {
-              window.snapify.sendPhotoSendProgress({
-                type: 'success',
-                webviewId: webviewId,
-                webviewTitle: webviewTitle,
-                webviewIndex: wvIndex,
-                result: result
-              });
-            }
-            return {
-              success: true,
-              sentCount: result.sentCount || 0,
-              errorCount: result.errorCount || 0,
-              foundCount: result.foundCount || 0,
-              notFoundCount: result.notFoundCount || 0
-            };
-          } else {
-            const errorMsg = result?.error || 'Unknown error';
-            if (window.snapify?.sendPhotoSendProgress) {
-              window.snapify.sendPhotoSendProgress({
-                type: 'error',
-                webviewId: webviewId,
-                webviewTitle: webviewTitle,
-                webviewIndex: wvIndex,
-                error: errorMsg
-              });
-            }
-            return {
-              success: false,
-              error: errorMsg,
-              sentCount: 0,
-              errorCount: 1,
-              foundCount: 0,
-              notFoundCount: 0
-            };
-          }
-        } catch (error) {
-          const errorMsg = error.message || String(error);
-          if (window.snapify?.sendPhotoSendProgress) {
-            window.snapify.sendPhotoSendProgress({
-              type: 'error',
-              webviewId: wv.getAttribute('data-id'),
-              webviewTitle: wv.getAttribute('data-title') || `Webview ${wv.getAttribute('data-id')}`,
-              webviewIndex: wvIndex,
-              error: errorMsg
-            });
-          }
-          return {
-            success: false,
-            error: errorMsg,
-            sentCount: 0,
-            errorCount: 1,
-            foundCount: 0,
-            notFoundCount: 0
-          };
-        }
-      });
-      
-      // Wait for all webviews to complete in parallel
-      const results = await Promise.allSettled(webviewPromises);
-      
-      // Aggregate results from all webviews
-      for (const result of results) {
-        if (result.status === 'fulfilled') {
-          const data = result.value;
-          sentCount += data.sentCount || 0;
-          errorCount += data.errorCount || 0;
-          totalFoundCount += data.foundCount || 0;
-          totalNotFoundCount += data.notFoundCount || 0;
-          if (data.error) {
-            errorMessages.push(data.error);
-          }
-        } else {
-          errorCount++;
-          const errorMsg = result.reason?.message || String(result.reason) || 'Unknown error';
-          errorMessages.push(errorMsg);
-        }
-      }
-      
-      if (window.snapify?.sendPhotoSendProgress) {
-        let finalMessage = '';
-        
-        if (sentCount > 0) {
-          // Success case
-          finalMessage = `Successfully sent photos to ${sentCount} friend${sentCount !== 1 ? 's' : ''}!`;
-          if (totalNotFoundCount > 0) {
-            finalMessage += ` ${totalNotFoundCount} friend${totalNotFoundCount !== 1 ? 's' : ''} not found.`;
-          }
-        } else {
-          // Failure case - create more informative message
-          if (errorCount > 0 && errorMessages.length > 0) {
-            // Check for specific error types
-            const hasCameraError = errorMessages.some(msg => 
-              msg.toLowerCase().includes('camera') || 
-              msg.toLowerCase().includes('camera view')
-            );
-            const hasSendButtonError = errorMessages.some(msg => 
-              msg.toLowerCase().includes('send button') || 
-              msg.toLowerCase().includes('send button did not appear')
-            );
-            const hasFriendNotFound = totalNotFoundCount > 0;
-            const hasNoFriendsSelected = errorMessages.some(msg => 
-              msg.toLowerCase().includes('no friends selected')
-            );
-            
-            if (hasNoFriendsSelected) {
-              finalMessage = 'No friends were selected. Please select at least one friend in the Auto Send Photo modal.';
-            } else if (hasCameraError) {
-              finalMessage = 'Failed to access camera. Please ensure you are on the Snapchat camera screen and try again.';
-            } else if (hasSendButtonError) {
-              finalMessage = 'Selected friend(s) not found in your contact list.';
-            } else if (hasFriendNotFound && totalNotFoundCount === (selectedFriends?.length || 0)) {
-              finalMessage = `No friends found. All ${totalNotFoundCount} selected friend${totalNotFoundCount !== 1 ? 's' : ''} could not be found in the friend list.`;
-            } else if (hasFriendNotFound) {
-              finalMessage = `Failed to send photos. ${totalNotFoundCount} friend${totalNotFoundCount !== 1 ? 's' : ''} not found in the friend list.`;
-            } else {
-              // Generic error with first error message
-              const firstError = errorMessages[0];
-              finalMessage = `Failed to send photos: ${firstError}`;
-            }
-          } else if (loggedInWebviews.length === 0) {
-            finalMessage = 'No logged-in webviews found. Please log in to at least one webview before sending photos.';
-          } else {
-            finalMessage = 'Failed to send photos. Please check that you are logged in and try again.';
-          }
-        }
-        
-        window.snapify.sendPhotoSendProgress({ 
-          type: 'finished',
-          result: {
-            success: sentCount > 0,
-            sentCount: sentCount,
-            errorCount: errorCount,
-            foundCount: totalFoundCount,
-            notFoundCount: totalNotFoundCount,
-            webviewCount: loggedInWebviews.length,
-            message: finalMessage
-          }
-        });
-        
-        if (sentCount > 0) {
-          showToast(finalMessage, 'success');
-        } else if (errorCount > 0) {
-          showToast(finalMessage, 'error');
-        } else {
-          showToast(finalMessage, 'info');
-        }
-      }
-    });
-  }
-}
 
 // Update footer time display
 function updateFooterTime() {
@@ -1594,8 +1389,7 @@ function init() {
   
   // Set up listeners (non-blocking, they will retry if snapify isn't ready)
   setupAddFriendsListener();
-  setupPhotoSendListener();
-  // Note: setup24_7ProgressListener is no longer needed since 24/7 mode runs independently in each webview
+  // Note: Photo sending now only uses 24/7 mode, no separate listener needed
   
   // Initial render (doesn't require snapify API)
   try {
