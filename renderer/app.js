@@ -314,6 +314,25 @@ function renderTile(t){
     // Hard UA spoof to pass basic checks
     if (state.ua) wv.setAttribute("useragent", state.ua);
 
+    // Increase max listeners limit to prevent warnings
+    // This needs to be done after the webview's WebContents is created
+    let maxListenersSet = false;
+    const setMaxListenersOnce = () => {
+      if (maxListenersSet) return;
+      try {
+        const webContents = wv.getWebContents();
+        if (webContents && typeof webContents.setMaxListeners === 'function') {
+          webContents.setMaxListeners(20); // Increase from default 10 to 20
+          maxListenersSet = true;
+        }
+      } catch (e) {
+        // Ignore errors (webContents might not be available yet)
+      }
+    };
+    // Try to set max listeners when webview becomes ready
+    wv.addEventListener("dom-ready", setMaxListenersOnce);
+    wv.addEventListener("did-attach", setMaxListenersOnce);
+
     // Inject browser spoofing script as early as possible
     const injectSpoof = async () => {
       if (state.webviewPreload) {
@@ -1200,20 +1219,15 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
           if (result && result.success !== false) {
             window.__snapifyRoundCount = (window.__snapifyRoundCount || 0) + 1;
           }
-          
-          // Wait a bit before starting next round (even if there was an error)
-          await new Promise(resolve => setTimeout(resolve, 2000));
         } catch (error) {
           console.error('24/7 auto send error:', error);
-          // Wait a bit before retrying
-          await new Promise(resolve => setTimeout(resolve, 2000));
         } finally {
           isRunning = false;
           
           // If still active, schedule next round immediately
           if (window.__snapify24_7IsRunning) {
             // Use setTimeout instead of setInterval to avoid overlapping runs
-            setTimeout(runPhotoSendRound, 1000);
+            setTimeout(runPhotoSendRound, 0);
           }
         }
       }

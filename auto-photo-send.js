@@ -250,6 +250,92 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     return true;
   };
   
+  // Helper function to close camera modal using back/close buttons
+  const closeCameraModal = async () => {
+    showToast('Attempting to close camera modal...', 2000);
+    
+    // Try close button of camera view modal: <button type="button" class="AJ_5h" title="Turn off camera">
+    let closeCameraButton = null;
+    for (let i = 0; i < 10; i++) {
+      closeCameraButton = document.querySelector('button.AJ_5h[title*="Turn off camera"]');
+      if (!closeCameraButton) {
+        closeCameraButton = document.querySelector('button.AJ_5h');
+      }
+      if (closeCameraButton && closeCameraButton.offsetParent !== null) {
+        break;
+      }
+      await delay(50);
+    }
+    
+    if (closeCameraButton && closeCameraButton.offsetParent !== null) {
+      performRealisticClick(closeCameraButton);
+      await delay(300);
+      return true;
+    }
+    
+    // Try back button of photo view modal: <button type="button" class="xHw7V T0LP0 STlkX" title="Close snap preview and return to camera.">
+    let photoViewBackButton = null;
+    for (let i = 0; i < 10; i++) {
+      photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX[title*="Close snap preview"]');
+      if (!photoViewBackButton) {
+        photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX');
+      }
+      if (!photoViewBackButton) {
+        photoViewBackButton = document.querySelector('button.xHw7V');
+      }
+      if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
+        break;
+      }
+      await delay(50);
+    }
+    
+    if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
+      performRealisticClick(photoViewBackButton);
+      await delay(300);
+      // After closing photo view, try to close camera modal again
+      closeCameraButton = document.querySelector('button.AJ_5h[title*="Turn off camera"]');
+      if (!closeCameraButton) {
+        closeCameraButton = document.querySelector('button.AJ_5h');
+      }
+      if (closeCameraButton && closeCameraButton.offsetParent !== null) {
+        performRealisticClick(closeCameraButton);
+        await delay(300);
+      }
+      return true;
+    }
+    
+    return false;
+  };
+  
+  // Helper function to close check friend modal using back button
+  const closeCheckFriendModal = async () => {
+    showToast('Attempting to close check friend modal...', 2000);
+    
+    // Back button of check friend modal: <button class="tTyKn DjPBk eKaL7 Bnaur" type="button">…</button>
+    let backButton = null;
+    for (let i = 0; i < 10; i++) {
+      backButton = document.querySelector('button.tTyKn.DjPBk.eKaL7.Bnaur');
+      if (!backButton) {
+        backButton = document.querySelector('button.tTyKn.DjPBk');
+      }
+      if (!backButton) {
+        backButton = document.querySelector('button.tTyKn');
+      }
+      if (backButton && backButton.offsetParent !== null) {
+        break;
+      }
+      await delay(50);
+    }
+    
+    if (backButton && backButton.offsetParent !== null) {
+      performRealisticClick(backButton);
+      await delay(300);
+      return true;
+    }
+    
+    return false;
+  };
+  
   try {
     // Step 1: Load chosen users from "Auto Send Photo" modal (already loaded via selectedFriends parameter)
     if (!selectedFriends || !Array.isArray(selectedFriends) || selectedFriends.length === 0) {
@@ -426,8 +512,71 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           await delay(30);
         }
         
+    // If shot button not found, try to close camera modal and retry
     if (!shotButton || shotButton.offsetParent === null) {
-      return { success: false, error: 'Shot camera button not found' };
+      showToast('Shot button not found, attempting recovery...', 3000);
+      const closed = await closeCameraModal();
+      if (closed) {
+        await delay(500);
+        // Retry: click open camera button again
+        openCameraButton = null;
+        for (let i = 0; i < 10; i++) {
+          if (cameraView) {
+            openCameraButton = cameraView.querySelector('button.FBYjn.gK0xL.W5dIq');
+          }
+          if (!openCameraButton) {
+            openCameraButton = document.querySelector('button.FBYjn.gK0xL.W5dIq');
+          }
+          if (!openCameraButton) {
+            openCameraButton = document.querySelector('button.FBYjn');
+          }
+          if (openCameraButton && openCameraButton.offsetParent !== null) {
+            break;
+          }
+          await delay(50);
+        }
+        
+        if (openCameraButton && openCameraButton.offsetParent !== null) {
+          performRealisticClick(openCameraButton);
+          await delay(300 + delayMs);
+          
+          // Wait for camera modal again
+          cameraModal = null;
+          for (let i = 0; i < 20; i++) {
+            cameraModal = document.querySelector('div.Nuu9e');
+            if (cameraModal) {
+              const style = window.getComputedStyle(cameraModal);
+              if (style.opacity !== '0' && cameraModal.offsetParent !== null && style.display !== 'none') {
+                break;
+              }
+            }
+            await delay(30);
+          }
+          
+          if (cameraModal) {
+            await delay(200);
+            // Try to find shot button again
+            for (let i = 0; i < 15; i++) {
+              shotButton = cameraModal.querySelector('button.fE2D5');
+              if (!shotButton) {
+                shotButton = cameraModal.querySelector('button.FBYjn.gK0xL.W5dIq');
+              }
+              if (!shotButton) {
+                shotButton = cameraModal.querySelector('button.FBYjn');
+              }
+              if (shotButton && shotButton.offsetParent !== null) {
+                break;
+              }
+              await delay(30);
+            }
+          }
+        }
+      }
+      
+      // If still not found after retry, return error
+      if (!shotButton || shotButton.offsetParent === null) {
+        return { success: false, error: 'Shot camera button not found after recovery attempt' };
+      }
     }
     
     shotButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -642,6 +791,78 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             await delay(50);
           }
           
+          // If photo didn't appear, try recovery
+          if (!photoImg || !photoImg.src) {
+            showToast('Photo did not appear, attempting recovery...', 3000);
+            // Try closing camera modal and retrying
+            const closed = await closeCameraModal();
+            if (closed) {
+              await delay(500);
+              // Retry: click open camera button again
+              let retryOpenCameraButton = null;
+              if (cameraView) {
+                retryOpenCameraButton = cameraView.querySelector('button.FBYjn.gK0xL.W5dIq');
+              }
+              if (!retryOpenCameraButton) {
+                retryOpenCameraButton = document.querySelector('button.FBYjn.gK0xL.W5dIq');
+              }
+              if (!retryOpenCameraButton) {
+                retryOpenCameraButton = document.querySelector('button.FBYjn');
+              }
+              
+              if (retryOpenCameraButton && retryOpenCameraButton.offsetParent !== null) {
+                performRealisticClick(retryOpenCameraButton);
+                await delay(300 + delayMs);
+                
+                // Wait for camera modal again
+                cameraModal = null;
+                for (let i = 0; i < 20; i++) {
+                  cameraModal = document.querySelector('div.Nuu9e');
+                  if (cameraModal) {
+                    const style = window.getComputedStyle(cameraModal);
+                    if (style.opacity !== '0' && cameraModal.offsetParent !== null && style.display !== 'none') {
+                      break;
+                    }
+                  }
+                  await delay(30);
+                }
+                
+                if (cameraModal) {
+                  await delay(200);
+                  // Try to find and click shot button again
+                  let retryShotButton = null;
+                  for (let i = 0; i < 15; i++) {
+                    retryShotButton = cameraModal.querySelector('button.fE2D5');
+                    if (!retryShotButton) {
+                      retryShotButton = cameraModal.querySelector('button.FBYjn.gK0xL.W5dIq');
+                    }
+                    if (!retryShotButton) {
+                      retryShotButton = cameraModal.querySelector('button.FBYjn');
+                    }
+                    if (retryShotButton && retryShotButton.offsetParent !== null) {
+                      break;
+                    }
+                    await delay(30);
+                  }
+                  
+                  if (retryShotButton && retryShotButton.offsetParent !== null) {
+                    await clickShotButton(retryShotButton);
+                    await delay(300 + delayMs);
+                    
+                    // Wait for photo again
+                    for (let i = 0; i < 30; i++) {
+                      photoImg = document.querySelector('img.VcjuA');
+                      if (photoImg && photoImg.src) {
+                        break;
+                      }
+                      await delay(50);
+                    }
+                  }
+                }
+              }
+            }
+          }
+          
           if (photoImg && photoImg.src) {
               let imageDataUrl = imageBase64;
               if (!imageDataUrl.startsWith('data:')) {
@@ -704,9 +925,73 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           }
           await delay(50);
         }
+    
+    // If check friend modal not found, try to close photo view and retry
+    if (!checkFriendModal) {
+      showToast('Check friend modal not found, attempting recovery...', 3000);
+      // Try to close photo view modal first
+      let photoViewBackButton = null;
+      for (let i = 0; i < 10; i++) {
+        photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX[title*="Close snap preview"]');
+        if (!photoViewBackButton) {
+          photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX');
+        }
+        if (!photoViewBackButton) {
+          photoViewBackButton = document.querySelector('button.xHw7V');
+        }
+        if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
+          break;
+        }
+        await delay(50);
+      }
+      
+      if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
+        performRealisticClick(photoViewBackButton);
+        await delay(300);
+      }
+      
+      // Retry: click Send To button again
+      sendToButton = null;
+      for (let i = 0; i < 10; i++) {
+        sendToButton = document.querySelector('button.YatIx.fGS78.eKaL7.Bnaur');
+        if (!sendToButton) {
+          sendToButton = document.querySelector('button.YatIx.fGS78');
+        }
+        if (!sendToButton) {
+          sendToButton = document.querySelector('button.YatIx');
+        }
+        if (sendToButton && sendToButton.offsetParent !== null) {
+          break;
+        }
+        await delay(50);
+      }
+      
+      if (sendToButton && sendToButton.offsetParent !== null) {
+        performRealisticClick(sendToButton);
+        await delay(300 + delayMs);
+        
+        // Wait for check friend modal again
+        for (let i = 0; i < 20; i++) {
+          checkFriendModal = document.querySelector('form.tvul8.pebzM');
+          if (!checkFriendModal) {
+            checkFriendModal = document.querySelector('form.tvul8');
+          }
+          if (!checkFriendModal) {
+            checkFriendModal = document.querySelector('form.pebzM');
+          }
+          if (checkFriendModal) {
+            const style = window.getComputedStyle(checkFriendModal);
+            if (style.opacity !== '0' && checkFriendModal.offsetParent !== null && style.display !== 'none') {
+              break;
+            }
+          }
+          await delay(50);
+        }
+      }
+    }
         
     if (!checkFriendModal) {
-      return { success: false, error: 'Check friend modal form not found' };
+      return { success: false, error: 'Check friend modal form not found after recovery attempt' };
     }
     
     // Step 6-8: Process each selected friend
@@ -724,9 +1009,70 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       }
             await delay(50);
           }
-          
+    
+    // If friend filter input not found, try to close modal and retry
     if (!friendFilterInput) {
-      return { success: false, error: 'Friend filter input not found' };
+      showToast('Friend filter input not found, attempting recovery...', 3000);
+      const closed = await closeCheckFriendModal();
+      if (closed) {
+        await delay(500);
+        // Retry: click Send To button again
+        sendToButton = null;
+        for (let i = 0; i < 10; i++) {
+          sendToButton = document.querySelector('button.YatIx.fGS78.eKaL7.Bnaur');
+          if (!sendToButton) {
+            sendToButton = document.querySelector('button.YatIx.fGS78');
+          }
+          if (!sendToButton) {
+            sendToButton = document.querySelector('button.YatIx');
+          }
+          if (sendToButton && sendToButton.offsetParent !== null) {
+            break;
+          }
+          await delay(50);
+        }
+        
+        if (sendToButton && sendToButton.offsetParent !== null) {
+          performRealisticClick(sendToButton);
+          await delay(300 + delayMs);
+          
+          // Wait for check friend modal again
+          checkFriendModal = null;
+          for (let i = 0; i < 20; i++) {
+            checkFriendModal = document.querySelector('form.tvul8.pebzM');
+            if (!checkFriendModal) {
+              checkFriendModal = document.querySelector('form.tvul8');
+            }
+            if (!checkFriendModal) {
+              checkFriendModal = document.querySelector('form.pebzM');
+            }
+            if (checkFriendModal) {
+              const style = window.getComputedStyle(checkFriendModal);
+              if (style.opacity !== '0' && checkFriendModal.offsetParent !== null && style.display !== 'none') {
+                break;
+              }
+            }
+            await delay(50);
+          }
+          
+          if (checkFriendModal) {
+            await delay(200);
+            // Try to find friend filter input again
+            for (let i = 0; i < 20; i++) {
+              friendFilterInput = checkFriendModal.querySelector('input.dmsdi[type="text"][role="searchbox"]');
+              if (friendFilterInput && friendFilterInput.offsetParent !== null) {
+                break;
+              }
+              await delay(50);
+            }
+          }
+        }
+      }
+      
+      // If still not found after retry, return error
+      if (!friendFilterInput) {
+        return { success: false, error: 'Friend filter input not found after recovery attempt' };
+      }
     }
     
     let selectedCount = 0;
@@ -735,22 +1081,19 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     for (let i = 0; i < selectedFriends.length; i++) {
       const selectedFriend = selectedFriends[i];
       
-      // Show toast to indicate we're processing this friend
-      showToast(\`Processing friend \${i + 1}/\${selectedFriends.length}: \${selectedFriend}\`, 2000);
-      
       // Clear input first
       friendFilterInput.focus();
-      await delay(50);
+      await delay(20);
       friendFilterInput.value = '';
       friendFilterInput.dispatchEvent(new Event('input', { bubbles: true }));
       friendFilterInput.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(100);
+      await delay(30);
       
       // Enter friend name in filter input
       await setInputValue(friendFilterInput, selectedFriend);
       
       // Wait for filtered friend list to update (combined delay)
-      await delay(300);
+      await delay(100);
       
       // Find filtered friend list
       let filteredFriendList = checkFriendModal.querySelector('ul.s7loS');
@@ -790,22 +1133,22 @@ const AUTO_PHOTO_SEND_SCRIPT = `
                 }
                 if (clickableElement) {
                   clickableElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  await delay(100);
+                  await delay(30);
                   if (clickableElement.click) {
                     clickableElement.click();
                   } else {
                     performRealisticClick(clickableElement);
                   }
-                  await delay(150);
+                  await delay(50);
                 }
               }
               // Skip this friend (already selected)
               notFoundCount++;
-              await delay(100);
+              await delay(30);
             } else {
               // Friend is not already selected, proceed with clicking
               friendItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              await delay(100);
+              await delay(30);
               
               // Click the friend item
               if (friendItem.click) {
@@ -815,21 +1158,21 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               }
               
               selectedCount++;
-              await delay(150);
+              await delay(50);
             }
           } else {
             notFoundCount++;
-            await delay(100);
+            await delay(30);
           }
         } else {
           // Only 1 child (Results heading) - no friend found
           notFoundCount++;
-          await delay(100);
+          await delay(30);
         }
       } else {
         // Filtered list not found
         notFoundCount++;
-        await delay(100);
+        await delay(30);
       }
     }
     
@@ -865,6 +1208,42 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           break;
         }
         await delay(100);
+      }
+      
+      // If modal didn't close after clicking Send, it might be stuck - try recovery
+      if (!modalClosed) {
+        showToast('Modal appears stuck after Send, attempting recovery...', 3000);
+        // Wait a bit more in case it's just slow
+        await delay(1000);
+        
+        // Check again if modal closed
+        const style = window.getComputedStyle(checkFriendModal);
+        if (style.display === 'none' || style.opacity === '0' || checkFriendModal.offsetParent === null) {
+          modalClosed = true;
+        } else {
+          // Still stuck, try clicking Send button again
+          sendButton = checkFriendModal.querySelector('button.TYX6O.eKaL7.Bnaur[type="submit"]');
+          if (!sendButton) {
+            sendButton = checkFriendModal.querySelector('button.TYX6O.eKaL7.Bnaur');
+          }
+          if (!sendButton) {
+            sendButton = checkFriendModal.querySelector('button.TYX6O');
+          }
+          if (sendButton && sendButton.offsetParent !== null) {
+            performRealisticClick(sendButton);
+            await delay(500);
+            
+            // Check one more time
+            for (let i = 0; i < 20; i++) {
+              const style = window.getComputedStyle(checkFriendModal);
+              if (style.display === 'none' || style.opacity === '0' || checkFriendModal.offsetParent === null) {
+                modalClosed = true;
+                break;
+              }
+              await delay(100);
+            }
+          }
+        }
       }
       
       // Additional delay to ensure send is fully processed
