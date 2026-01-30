@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('snapify', {
   windowControl: (action) => ipcRenderer.send('snapify:window-control', action),
   focusWindow: () => ipcRenderer.send('snapify:window-control', 'focus'),
   resizeMain: () => ipcRenderer.send('snapify:resize-main'),
+  openMainDevTools: () => ipcRenderer.invoke('snapify:open-main-devtools'),
 
   // Session count (1–10)
   setSessionCount: (count) => ipcRenderer.invoke('snapify:set-session-count', count),

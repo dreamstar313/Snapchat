@@ -180,7 +180,7 @@ html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-
 }
 
 .container{
-  height: calc(100% - 28px);
+  height: 100vh !important;
   display: flex;
   flex-direction: column;
 }
@@ -339,12 +339,12 @@ input[type="range"].pretty::-webkit-slider-thumb:hover {
 .grid{
   height: 100%;
   display:grid;
-  grid-template-columns: repeat(2, 1fr);  /* Exactly 2 columns per row */
+  grid-template-columns: repeat(3, 1fr);  /* Exactly 3 columns per row */
   grid-auto-rows: calc(100vh - 144px);  /* Height: full screen - title bar (28px) - tool header (56px) - footer (24px) - webview title bar (36px) */
-  gap: 12px;  /* Good spacing between webviews */
+  gap: 8px;  /* Good spacing between webviews */
   justify-items: stretch;  /* Stretch webviews to fill grid cells */
   align-items: start;     /* Align tiles to top to ensure full height display */
-  padding: 12px;  /* Good padding around grid */
+  padding: 8px;  /* Good padding around grid */
   overflow-y: auto;       /* Allow scrolling if content exceeds available space */
   align-content: start;   /* Align grid content to top */
 }
@@ -364,11 +364,11 @@ input[type="range"].pretty::-webkit-slider-thumb:hover {
 }
 
 .tileHeader{
-  height: 36px;
+  height: 30px;
   display:flex;
   align-items:center;
   justify-content:space-between;
-  padding: 8px 16px;
+  padding: 0px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
@@ -410,8 +410,8 @@ input[type="range"].pretty::-webkit-slider-thumb:hover {
 .tileControls{ display:flex; gap: 8px; }
 
 .iconBtn{
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--panel);
@@ -697,11 +697,79 @@ webview{
 .friend-selection-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 12px;
   padding: 16px 20px;
   border-top: 1px solid var(--border);
   background: var(--panel2);
+}
+
+.friend-selection-delay-container {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.friend-selection-footer-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.friend-selection-delay-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.friend-selection-delay-slider {
+  width: 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.friend-selection-delay-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--yellow-medium);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.friend-selection-delay-slider::-webkit-slider-thumb:hover {
+  background: var(--yellow);
+  transform: scale(1.1);
+}
+
+.friend-selection-delay-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--yellow-medium);
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s;
+}
+
+.friend-selection-delay-slider::-moz-range-thumb:hover {
+  background: var(--yellow);
+  transform: scale(1.1);
+}
+
+.friend-selection-delay-value {
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 500;
+  min-width: 40px;
+  text-align: left;
 }
 
 .friend-selection-cancel {

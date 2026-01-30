@@ -3,11 +3,12 @@
 // It opens camera once, takes a photo, and sends to multiple friends via the Send To modal
 
 const AUTO_PHOTO_SEND_SCRIPT = `
-(async function(imagesBase64, selectedFriends) {
+(async function(imagesBase64, selectedFriends, delayMs) {
   'use strict';
   
   const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-  const delayMs = 10; // Optimized delay of 10ms for camera operations (was 20ms)
+  // Use slider delay time (0-50ms) for safe operations, default to 10ms if not provided
+  const safeDelayMs = delayMs !== undefined && delayMs !== null ? Math.max(0, Math.min(50, Number(delayMs) || 10)) : 10;
   
   // Helper function to get a random image from the array
   const getRandomImage = () => {
@@ -426,7 +427,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       
       if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
         performRealisticClick(photoViewBackButton);
-        await delay(5);
+        await delay(5 + safeDelayMs); // Base delay + slider delay for safety (recovery)
       }
       
       // Ensure camera modal is open after going back from photo view (for new rounds)
@@ -506,7 +507,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       }
       
       performRealisticClick(openCameraButton);
-      await delay(5 + delayMs); // 5ms base + 10ms delay = 15ms total (was 30ms)
+      await delay(5 + safeDelayMs); // 5ms base + slider delay for safety
           
       // Wait for camera to load
       cameraModal = null;
@@ -539,9 +540,9 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             }
             if (videoReady) break;
           }
-          await delay(2);
+          await delay(2 + safeDelayMs); // Base delay + slider delay for safety
         }
-          await delay(2);
+          await delay(2 + safeDelayMs); // Base delay + slider delay for safety
         
     // Step 4: Click "shot camera button" and display photo
     // Shot camera button: <button type="button" class="fE2D5"> or <button type="button" class="FBYjn gK0xL W5dIq">
@@ -781,7 +782,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     
     // Execute enhanced click
     await clickShotButton(shotButton);
-    await delay(2);
+    await delay(2 + safeDelayMs); // Base delay + slider delay for safety
         
     // Wait for photo to appear and replace with prepared image
     // Photo tag: <img class="VcjuA" src="blob:https://www.snapchat.com/...">
@@ -829,7 +830,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               
               if (retryShotButton && retryShotButton.offsetParent !== null) {
                 await clickShotButton(retryShotButton);
-                await delay(5);
+                await delay(5 + safeDelayMs); // Base delay + slider delay for safety (retry)
                 
                 // Wait for photo again
                 for (let i = 0; i < 4; i++) {
@@ -837,7 +838,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
                   if (photoImg && photoImg.src) {
                     break;
                   }
-                  await delay(3);
+                  await delay(3 + safeDelayMs); // Base delay + slider delay for safety
                 }
               }
             }
@@ -856,7 +857,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               
               const loadEvent = new Event('load', { bubbles: true });
               photoImg.dispatchEvent(loadEvent);
-              await delay(3);
+              await delay(3 + safeDelayMs); // Wait for image load + slider delay for safety
           }
         }
         
@@ -882,7 +883,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
     
     performRealisticClick(sendToButton);
-    await delay(3);
+    await delay(3 + safeDelayMs); // Base delay + slider delay for safety
     
     // Wait for check friend modal form to appear
     // Check friend modal form: <form class="tvul8 pebzM">
@@ -1039,17 +1040,17 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       
       // Clear input first
       friendFilterInput.focus();
-      await delay(2);
+      await delay(2 + safeDelayMs); // Base delay + slider delay for safety
       friendFilterInput.value = '';
       friendFilterInput.dispatchEvent(new Event('input', { bubbles: true }));
       friendFilterInput.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(3);
+      await delay(3 + safeDelayMs); // Base delay + slider delay for safety
       
       // Enter friend name in filter input
       await setInputValue(friendFilterInput, selectedFriend);
       
       // Wait for filtered friend list to update (optimized delay)
-      await delay(3);
+      await delay(3 + safeDelayMs); // Base delay + slider delay for safety
       
       // Find filtered friend list
       let filteredFriendList = checkFriendModal.querySelector('ul.s7loS');
@@ -1109,7 +1110,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               }
               
               selectedCount++;
-              await delay(2);
+              await delay(2 + safeDelayMs); // Base delay + slider delay for safety
             }
           } else {
             notFoundCount++;
@@ -1148,6 +1149,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             if (sendButton) {
       // Send button exists, click it (button is fixed at modal bottom, no need to scroll)
       performRealisticClick(sendButton);
+      await delay(safeDelayMs); // Slider delay for safety after clicking send
       
       // Wait for confirmation that Send button was clicked and processed
       // Check if the checkFriendModal disappears (indicating successful send)
@@ -1158,13 +1160,13 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           modalClosed = true;
           break;
         }
-        await delay(5);
+        await delay(5 + safeDelayMs); // Base delay + slider delay for safety
       }
       
       // If modal didn't close after clicking Send, it might be stuck - try recovery
       if (!modalClosed) {
         // Wait a bit more in case it's just slow (optimized delay)
-        await delay(10);
+        await delay(10 + safeDelayMs); // Base delay + slider delay for safety
         
         // Check again if modal closed
         const style = window.getComputedStyle(checkFriendModal);
@@ -1181,7 +1183,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           }
           if (sendButton && sendButton.offsetParent !== null) {
             performRealisticClick(sendButton);
-            await delay(10);
+            await delay(10 + safeDelayMs); // Base delay + slider delay for safety (retry)
             
             // Check one more time (optimized iterations)
             for (let i = 0; i < 4; i++) {
@@ -1190,14 +1192,14 @@ const AUTO_PHOTO_SEND_SCRIPT = `
                 modalClosed = true;
                 break;
               }
-              await delay(5);
+              await delay(5 + safeDelayMs); // Base delay + slider delay for safety
             }
           }
         }
       }
       
       // Additional delay to ensure send is fully processed (optimized)
-      await delay(8 + delayMs);
+      await delay(8 + safeDelayMs); // Base delay + slider delay for safety
       
       // Only count as sent if modal closed successfully
       const actualSentCount = modalClosed ? selectedCount : 0;

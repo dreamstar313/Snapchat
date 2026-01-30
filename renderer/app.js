@@ -88,6 +88,21 @@ function topbar(){
     el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Add Friends"]),
     el("button", { class: "btn", onclick: startAutoPhotoSend }, ["Auto Photo Send"]),
     el("button", { class: "btn", onclick: () => window.snapify.openProxyWindow(state.count || 1) }, ["Proxy Settings"]),
+    el("button", { class: "btn", onclick: clearAllWebviewData }, ["Clear Cookies"]),
+    el("button", { 
+      class: "btn", 
+      title: "Toggle Developer Tools",
+      style: "display: none;",
+      onclick: async () => {
+        try {
+          await window.snapify.openMainDevTools();
+        } catch (e) {
+          console.error("Failed to open devtools:", e);
+        }
+      }
+    }, [
+      "DevTools"
+    ]),
   ];
 
   // Add stop button if 24/7 mode is active
@@ -470,6 +485,69 @@ function render(){
   }
 }
 
+// Function to inject CSS styles into a logged-in webview
+async function injectLoggedInStyles(webview) {
+  if (!webview) {
+    return;
+  }
+
+  const cssStyles = `
+    (function() {
+      'use strict';
+      
+      // Check if styles already injected
+      if (document.getElementById('snapify-logged-in-styles')) {
+        return;
+      }
+      
+      // Create style element
+      const style = document.createElement('style');
+      style.id = 'snapify-logged-in-styles';
+      style.textContent = \`
+        @media screen and (max-width: 850px) {
+          .Fpg8t {
+            grid-template-columns: 130px minmax(0, 1fr);
+          }
+        }
+        
+        .LNwMF {
+          display: none;
+        }
+        
+        @media screen and (max-width: 850px) {
+          .BbZFb {
+            display: flex;
+          }
+        }
+        
+        .mYSR9 {
+          font-size: 12px;
+        }
+      \`;
+      
+      // Append to head
+      if (document.head) {
+        document.head.appendChild(style);
+      } else {
+        // If head doesn't exist yet, wait for it
+        const observer = new MutationObserver((mutations, obs) => {
+          if (document.head) {
+            document.head.appendChild(style);
+            obs.disconnect();
+          }
+        });
+        observer.observe(document.documentElement, { childList: true });
+      }
+    })();
+  `;
+
+  try {
+    await webview.executeJavaScript(cssStyles);
+  } catch (error) {
+    console.error('Failed to inject logged-in styles:', error);
+  }
+}
+
 // Function to update status of a single webview and refresh the display
 async function updateSingleWebviewStatus(webview) {
   if (!webview || state.stage !== "main") {
@@ -508,6 +586,11 @@ async function updateSingleWebviewStatus(webview) {
     state.loggedWebviews.count = Math.max(0, state.loggedWebviews.count - 1);
   }
   
+  // Inject CSS styles whenever webview is logged in (handles initial load and page reloads)
+  if (isLoggedIn) {
+    await injectLoggedInStyles(webview);
+  }
+  
   // Ensure total matches actual webview count
   const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
   state.loggedWebviews.total = allWebviews.length;
@@ -539,6 +622,8 @@ async function checkLoggedWebviews() {
     
     if (isLoggedIn) {
       state.loggedWebviews.count++;
+      // Inject CSS styles for logged-in webviews
+      await injectLoggedInStyles(wv);
     }
     
     state.loggedWebviews.details.push({
@@ -562,6 +647,72 @@ function updateLoggedDisplay() {
   }
 }
 
+// Clear all cookies and data from all webviews
+async function clearAllWebviewData() {
+  if (state.stage !== "main" || !state.tiles || state.tiles.length === 0) {
+    showToast('No webviews to clear', 'error');
+    return;
+  }
+
+  try {
+    showToast('Clearing all cookies and data...', 'info');
+    
+    // Stop 24/7 auto send if active
+    if (autoSend24_7.isActive) {
+      await stop24_7AutoSend();
+    }
+    
+    // Get all partitions from tiles
+    const partitions = state.tiles.map(tile => tile.partition);
+    
+    // Clear session for each partition in parallel
+    const clearPromises = partitions.map(partition => 
+      window.snapify.clearSession(partition).catch(err => {
+        console.error(`Failed to clear session for ${partition}:`, err);
+        return { ok: false, error: err };
+      })
+    );
+    
+    const results = await Promise.all(clearPromises);
+    
+    // Check if any failed
+    const failed = results.filter(r => !r || !r.ok);
+    if (failed.length > 0) {
+      console.warn('Some sessions failed to clear:', failed);
+    }
+    
+    // Wait a bit to ensure storage is cleared
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    // Reload all webviews
+    const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+    for (const wv of allWebviews) {
+      try {
+        if (wv && wv.reload) {
+          wv.reload();
+        }
+      } catch (error) {
+        console.error('Failed to reload webview:', error);
+      }
+    }
+    
+    // Reset logged-in status
+    state.loggedWebviews.count = 0;
+    state.loggedWebviews.details = [];
+    updateLoggedDisplay();
+    
+    showToast('All cookies and data cleared. Webviews reloaded.', 'success');
+    
+    // Re-check logged status after a delay to allow webviews to load
+    setTimeout(() => {
+      checkLoggedWebviews();
+    }, 3000);
+    
+  } catch (error) {
+    console.error('Error clearing webview data:', error);
+    showToast('Failed to clear cookies and data', 'error');
+  }
+}
 
 // Helper function to check if a webview is logged in
 // Checks for the user settings button (class="D8ovh" id="downshift-0-toggle-button")
@@ -946,8 +1097,59 @@ async function showFriendSelectionModal() {
     updateSelectAllButton();
   }
 
+  // Load current delay setting
+  let currentDelayMs = 0;
+  async function loadDelaySetting() {
+    try {
+      currentDelayMs = await window.snapify.getDelayMs().catch(() => 0);
+      currentDelayMs = Math.max(0, Math.min(50, Number(currentDelayMs) || 0));
+      const slider = document.getElementById('photoSendDelaySlider');
+      const label = document.getElementById('photoSendDelayLabel');
+      if (slider) slider.value = currentDelayMs;
+      if (label) label.textContent = `${currentDelayMs}ms`;
+    } catch (e) {
+      console.warn('Failed to load delay setting:', e);
+    }
+  }
+
+  async function saveDelaySetting(value) {
+    try {
+      const delay = Math.max(0, Math.min(50, Number(value) || 0));
+      await window.snapify.setDelayMs(delay);
+      currentDelayMs = delay;
+      const label = document.getElementById('photoSendDelayLabel');
+      if (label) label.textContent = `${delay}ms`;
+    } catch (e) {
+      console.warn('Failed to save delay setting:', e);
+    }
+  }
+
+  // Delay slider container
+  const delaySliderContainer = el("div", { class: "friend-selection-delay-container" }, [
+    el("label", { 
+      class: "friend-selection-delay-label",
+      for: "photoSendDelaySlider"
+    }, ["Delay:"]),
+    el("input", {
+      type: "range",
+      id: "photoSendDelaySlider",
+      class: "friend-selection-delay-slider",
+      min: "0",
+      max: "50",
+      value: "0",
+      oninput: async (e) => {
+        const value = parseInt(e.target.value);
+        await saveDelaySetting(value);
+      }
+    }),
+    el("span", {
+      id: "photoSendDelayLabel",
+      class: "friend-selection-delay-value"
+    }, ["0ms"])
+  ]);
+
   // Footer with buttons
-  const footer = el("div", { class: "friend-selection-footer" }, [
+  const footerButtons = el("div", { class: "friend-selection-footer-buttons" }, [
     el("button", {
       class: "btn friend-selection-cancel",
       onclick: closeFriendSelectionModal
@@ -967,6 +1169,11 @@ async function showFriendSelectionModal() {
         proceedWithPhotoSend(friendsToSend);
       }
     }, ["Send"])
+  ]);
+
+  const footer = el("div", { class: "friend-selection-footer" }, [
+    delaySliderContainer,
+    footerButtons
   ]);
 
   function updateSendButton() {
@@ -995,6 +1202,9 @@ async function showFriendSelectionModal() {
   renderFriendsList();
   updateSendButton();
   updateSelectAllButton();
+  
+  // Load delay setting
+  loadDelaySetting();
   
   // Focus search input
   setTimeout(() => {
@@ -1097,6 +1307,7 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
         const imagesBase64 = ${imagesBase64Json};
         const selectedFriends = ${selectedFriendsJson};
         const photoSendScript = (${script});
+        const delayMs = ${delayMs || 0}; // Delay between rounds in milliseconds
         
         let isRunning = false;
         window.__snapify24_7IsRunning = true;
@@ -1122,17 +1333,18 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
           isRunning = true;
           
           try {
-            // Execute the photo send script
-            const result = await photoSendScript(imagesBase64, selectedFriends);
+            // Execute the photo send script with delayMs parameter
+            const result = await photoSendScript(imagesBase64, selectedFriends, delayMs);
           } catch (error) {
             console.error('24/7 auto send error:', error);
           } finally {
             isRunning = false;
             
-            // If still active, schedule next round immediately
+            // If still active, schedule next round with delay
             if (window.__snapify24_7IsRunning) {
               // Use setTimeout instead of setInterval to avoid overlapping runs
-              setTimeout(runPhotoSendRound, 0);
+              // Add delay between rounds based on user setting
+              setTimeout(runPhotoSendRound, delayMs);
             }
           }
         }

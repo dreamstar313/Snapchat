@@ -240,6 +240,23 @@ ipcMain.on("snapify:window-control", (event, action) => {
   }
 });
 
+// Open developer tools for main window
+ipcMain.handle("snapify:open-main-devtools", async (event) => {
+  try {
+    const w = BrowserWindow.fromWebContents(event.sender);
+    if (!w) return false;
+    if (w.webContents.isDevToolsOpened()) {
+      w.webContents.closeDevTools();
+    } else {
+      w.webContents.openDevTools();
+    }
+    return true;
+  } catch (e) {
+    console.error("Failed to toggle devtools:", e);
+    return false;
+  }
+});
+
 
 // Resize window when switching from launch -> main
 ipcMain.on("snapify:resize-main", (event) => {
@@ -1206,7 +1223,7 @@ ipcMain.handle("snapify:get-session-count", async () => sessionCount);
 
 ipcMain.handle("snapify:get-delay", async () => delayMs);
 ipcMain.handle("snapify:set-delay", async (e, ms) => {
-  delayMs = Math.max(0, Math.min(15, Number(ms) || 0));
+  delayMs = Math.max(0, Math.min(50, Number(ms) || 0));
   return delayMs;
 });
 
