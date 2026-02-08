@@ -10,15 +10,6 @@ const AUTO_PHOTO_SEND_SCRIPT = `
   // Use slider delay time (0-50ms) for safe operations, default to 10ms if not provided
   const safeDelayMs = delayMs !== undefined && delayMs !== null ? Math.max(0, Math.min(50, Number(delayMs) || 10)) : 10;
   
-  // Helper function to get a random image from the array
-  const getRandomImage = () => {
-    if (!imagesBase64 || !Array.isArray(imagesBase64) || imagesBase64.length === 0) {
-      return null;
-    }
-    const randomIndex = Math.floor(Math.random() * imagesBase64.length);
-    return imagesBase64[randomIndex];
-  };
-  
   // Helper function to show a toast notification in the webview
   const showToast = (message, duration = 3000) => {
     try {
@@ -507,7 +498,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       }
       
       performRealisticClick(openCameraButton);
-      await delay(5 + safeDelayMs); // 5ms base + slider delay for safety
+      await delay(40 + safeDelayMs); // Increased delay for safety (camera loading)
           
       // Wait for camera to load
       cameraModal = null;
@@ -540,9 +531,9 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             }
             if (videoReady) break;
           }
-          await delay(2 + safeDelayMs); // Base delay + slider delay for safety
+          await delay(25 + safeDelayMs); // Increased delay for safety (video stream loading)
         }
-          await delay(2 + safeDelayMs); // Base delay + slider delay for safety
+          await delay(30 + safeDelayMs); // Increased delay for safety (video stream ready)
         
     // Step 4: Click "shot camera button" and display photo
     // Shot camera button: <button type="button" class="fE2D5"> or <button type="button" class="FBYjn gK0xL W5dIq">
@@ -782,84 +773,70 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     
     // Execute enhanced click
     await clickShotButton(shotButton);
-    await delay(2 + safeDelayMs); // Base delay + slider delay for safety
+    await delay(25 + safeDelayMs); // Increased delay for safety (photo capture)
         
-    // Wait for photo to appear and replace with prepared image
+    // Wait for photo to appear (using actual captured photo)
     // Photo tag: <img class="VcjuA" src="blob:https://www.snapchat.com/...">
-        const imageBase64 = getRandomImage();
-    if (imageBase64) {
-          let photoImg = null;
-          for (let i = 0; i < 4; i++) {
+    let photoImg = null;
+    for (let i = 0; i < 4; i++) {
+      photoImg = document.querySelector('img.VcjuA');
+      if (photoImg && photoImg.src) {
+        break;
+      }
+      await delay(2);
+    }
+    
+    // If photo didn't appear, wait a bit more and retry clicking shot button
+    if (!photoImg || !photoImg.src) {
+      // Wait a bit more for photo to appear
+      await delay(10);
+      
+      // Retry finding photo
+      for (let i = 0; i < 4; i++) {
         photoImg = document.querySelector('img.VcjuA');
-              if (photoImg && photoImg.src) {
-                break;
-            }
-            await delay(2);
+        if (photoImg && photoImg.src) {
+          break;
+        }
+        await delay(3);
+      }
+      
+      // If still no photo, try clicking shot button again
+      if (!photoImg || !photoImg.src) {
+        let retryShotButton = null;
+        for (let i = 0; i < 4; i++) {
+          retryShotButton = cameraModal.querySelector('button.fE2D5');
+          if (!retryShotButton) {
+            retryShotButton = cameraModal.querySelector('button.FBYjn.gK0xL.W5dIq');
           }
-          
-          // If photo didn't appear, wait a bit more and retry clicking shot button
-          if (!photoImg || !photoImg.src) {
-            // Wait a bit more for photo to appear
-            await delay(10);
-            
-            // Retry finding photo
-            for (let i = 0; i < 4; i++) {
-              photoImg = document.querySelector('img.VcjuA');
-              if (photoImg && photoImg.src) {
-                break;
-              }
-              await delay(3);
-            }
-            
-            // If still no photo, try clicking shot button again
-            if (!photoImg || !photoImg.src) {
-              let retryShotButton = null;
-              for (let i = 0; i < 4; i++) {
-                retryShotButton = cameraModal.querySelector('button.fE2D5');
-                if (!retryShotButton) {
-                  retryShotButton = cameraModal.querySelector('button.FBYjn.gK0xL.W5dIq');
-                }
-                if (!retryShotButton) {
-                  retryShotButton = cameraModal.querySelector('button.FBYjn');
-                }
-                if (retryShotButton && retryShotButton.offsetParent !== null) {
-                  break;
-                }
-                await delay(3);
-              }
-              
-              if (retryShotButton && retryShotButton.offsetParent !== null) {
-                await clickShotButton(retryShotButton);
-                await delay(5 + safeDelayMs); // Base delay + slider delay for safety (retry)
-                
-                // Wait for photo again
-                for (let i = 0; i < 4; i++) {
-                  photoImg = document.querySelector('img.VcjuA');
-                  if (photoImg && photoImg.src) {
-                    break;
-                  }
-                  await delay(3 + safeDelayMs); // Base delay + slider delay for safety
-                }
-              }
-            }
+          if (!retryShotButton) {
+            retryShotButton = cameraModal.querySelector('button.FBYjn');
           }
+          if (retryShotButton && retryShotButton.offsetParent !== null) {
+            break;
+          }
+          await delay(3);
+        }
+        
+        if (retryShotButton && retryShotButton.offsetParent !== null) {
+          await clickShotButton(retryShotButton);
+          await delay(35 + safeDelayMs); // Increased delay for safety (retry photo capture)
           
-          if (photoImg && photoImg.src) {
-              let imageDataUrl = imageBase64;
-              if (!imageDataUrl.startsWith('data:')) {
-                imageDataUrl = 'data:image/jpeg;base64,' + imageBase64;
-              }
-              
-              photoImg.src = imageDataUrl;
-              if (photoImg.srcset) {
-                photoImg.srcset = imageDataUrl;
-              }
-              
-              const loadEvent = new Event('load', { bubbles: true });
-              photoImg.dispatchEvent(loadEvent);
-              await delay(3 + safeDelayMs); // Wait for image load + slider delay for safety
+          // Wait for photo again
+          for (let i = 0; i < 4; i++) {
+            photoImg = document.querySelector('img.VcjuA');
+            if (photoImg && photoImg.src) {
+              break;
+            }
+            await delay(25 + safeDelayMs); // Increased delay for safety (photo wait)
           }
         }
+      }
+    }
+    
+    // Wait for photo to be ready before proceeding
+    if (photoImg && photoImg.src) {
+      await delay(35 + safeDelayMs); // Increased delay for safety (photo ready)
+    }
         
     // Step 5: Click "Send To" button to display "check friend modal form"
     // Send To button: <button class="YatIx fGS78 eKaL7 Bnaur" type="button">…</button>
@@ -883,7 +860,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
     
     performRealisticClick(sendToButton);
-    await delay(3 + safeDelayMs); // Base delay + slider delay for safety
+    await delay(30 + safeDelayMs); // Increased delay for safety (modal opening)
     
     // Wait for check friend modal form to appear
     // Check friend modal form: <form class="tvul8 pebzM">
@@ -958,77 +935,42 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     // Filtered friend username: <div class="RBx9s nonIntl">Harry p</div>
     // Clear button filtering: <svg width="20" height="21" ... class="pG8Jq">…</svg>
     
-    let friendFilterInput = null;
-    for (let i = 0; i < 6; i++) {
-      friendFilterInput = checkFriendModal.querySelector('input.dmsdi[type="text"][role="searchbox"]');
-      if (friendFilterInput && friendFilterInput.offsetParent !== null) {
-        break;
-      }
-            await delay(3);
-          }
+    // Wait for modal to be fully loaded and visible before looking for input
+    await delay(50 + safeDelayMs);
     
-    // If friend filter input not found, try to close modal and retry
-    if (!friendFilterInput) {
-      const closed = await closeCheckFriendModal();
-      if (closed) {
-        await delay(10);
-        // Retry: click Send To button again
-        sendToButton = null;
-        for (let i = 0; i < 3; i++) {
-          sendToButton = document.querySelector('button.YatIx.fGS78.eKaL7.Bnaur');
-          if (!sendToButton) {
-            sendToButton = document.querySelector('button.YatIx.fGS78');
-          }
-          if (!sendToButton) {
-            sendToButton = document.querySelector('button.YatIx');
-          }
-          if (sendToButton && sendToButton.offsetParent !== null) {
-            break;
-          }
-          await delay(3);
-        }
-        
-        if (sendToButton && sendToButton.offsetParent !== null) {
-          performRealisticClick(sendToButton);
-          await delay(3);
-          
-          // Wait for check friend modal again
-          checkFriendModal = null;
-          for (let i = 0; i < 4; i++) {
-            checkFriendModal = document.querySelector('form.tvul8.pebzM');
-            if (!checkFriendModal) {
-              checkFriendModal = document.querySelector('form.tvul8');
-            }
-            if (!checkFriendModal) {
-              checkFriendModal = document.querySelector('form.pebzM');
-            }
-            if (checkFriendModal) {
-              const style = window.getComputedStyle(checkFriendModal);
-              if (style.opacity !== '0' && checkFriendModal.offsetParent !== null && style.display !== 'none') {
-                break;
-              }
-            }
-            await delay(3);
-          }
-          
-          if (checkFriendModal) {
-            await delay(3);
-            // Try to find friend filter input again
-            for (let i = 0; i < 5; i++) {
-              friendFilterInput = checkFriendModal.querySelector('input.dmsdi[type="text"][role="searchbox"]');
-              if (friendFilterInput && friendFilterInput.offsetParent !== null) {
-                break;
-              }
-              await delay(3);
-            }
-          }
+    let friendFilterInput = null;
+    // Increased retry attempts with longer delays to wait for modal to fully load
+    for (let i = 0; i < 15; i++) {
+      // Try multiple selector strategies
+      friendFilterInput = checkFriendModal.querySelector('input.dmsdi[type="text"][role="searchbox"]');
+      if (!friendFilterInput) {
+        friendFilterInput = checkFriendModal.querySelector('input.dmsdi[role="searchbox"]');
+      }
+      if (!friendFilterInput) {
+        friendFilterInput = checkFriendModal.querySelector('input[type="text"][role="searchbox"]');
+      }
+      if (!friendFilterInput) {
+        friendFilterInput = checkFriendModal.querySelector('input.dmsdi');
+      }
+      if (!friendFilterInput) {
+        // Try document-wide search as fallback
+        friendFilterInput = document.querySelector('input.dmsdi[type="text"][role="searchbox"]');
+      }
+      
+      if (friendFilterInput) {
+        const style = window.getComputedStyle(friendFilterInput);
+        if (style.display !== 'none' && friendFilterInput.offsetParent !== null && style.opacity !== '0') {
+          break;
         }
       }
       
-      // If still not found after retry, return error
-      if (!friendFilterInput) {
-        return { success: false, error: 'Friend filter input not found after recovery attempt' };
-      }
+      // Progressive delay: longer waits as attempts increase
+      await delay(10 + (i * 2) + safeDelayMs);
+    }
+    
+    // If still not found, return error without going back
+    if (!friendFilterInput || friendFilterInput.offsetParent === null) {
+      return { success: false, error: 'Friend filter input not found after extended wait' };
     }
     
     let selectedCount = 0;
@@ -1040,17 +982,17 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       
       // Clear input first
       friendFilterInput.focus();
-      await delay(2 + safeDelayMs); // Base delay + slider delay for safety
+      await delay(30 + safeDelayMs); // Increased delay for safety (input focus)
       friendFilterInput.value = '';
       friendFilterInput.dispatchEvent(new Event('input', { bubbles: true }));
       friendFilterInput.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(3 + safeDelayMs); // Base delay + slider delay for safety
+      await delay(35 + safeDelayMs); // Increased delay for safety (input clear)
       
       // Enter friend name in filter input
       await setInputValue(friendFilterInput, selectedFriend);
       
-      // Wait for filtered friend list to update (optimized delay)
-      await delay(3 + safeDelayMs); // Base delay + slider delay for safety
+      // Wait for filtered friend list to update (increased delay for safety)
+      await delay(60 + safeDelayMs); // Increased delay for safety (filter processing)
       
       // Find filtered friend list
       let filteredFriendList = checkFriendModal.querySelector('ul.s7loS');
@@ -1110,7 +1052,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               }
               
               selectedCount++;
-              await delay(2 + safeDelayMs); // Base delay + slider delay for safety
+              await delay(50 + safeDelayMs); // Increased delay for safety (friend selection)
             }
           } else {
             notFoundCount++;
@@ -1149,7 +1091,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             if (sendButton) {
       // Send button exists, click it (button is fixed at modal bottom, no need to scroll)
       performRealisticClick(sendButton);
-      await delay(safeDelayMs); // Slider delay for safety after clicking send
+      await delay(40 + safeDelayMs); // Increased delay for safety (send button click)
       
       // Wait for confirmation that Send button was clicked and processed
       // Check if the checkFriendModal disappears (indicating successful send)
@@ -1160,13 +1102,13 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           modalClosed = true;
           break;
         }
-        await delay(5 + safeDelayMs); // Base delay + slider delay for safety
+        await delay(25 + safeDelayMs); // Increased delay for safety (modal closing check)
       }
       
       // If modal didn't close after clicking Send, it might be stuck - try recovery
       if (!modalClosed) {
-        // Wait a bit more in case it's just slow (optimized delay)
-        await delay(10 + safeDelayMs); // Base delay + slider delay for safety
+        // Wait a bit more in case it's just slow (increased delay for safety)
+        await delay(40 + safeDelayMs); // Increased delay for safety (recovery wait)
         
         // Check again if modal closed
         const style = window.getComputedStyle(checkFriendModal);
@@ -1183,23 +1125,23 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           }
           if (sendButton && sendButton.offsetParent !== null) {
             performRealisticClick(sendButton);
-            await delay(10 + safeDelayMs); // Base delay + slider delay for safety (retry)
+            await delay(40 + safeDelayMs); // Increased delay for safety (retry send)
             
-            // Check one more time (optimized iterations)
+            // Check one more time (increased iterations for safety)
             for (let i = 0; i < 4; i++) {
               const style = window.getComputedStyle(checkFriendModal);
               if (style.display === 'none' || style.opacity === '0' || checkFriendModal.offsetParent === null) {
                 modalClosed = true;
                 break;
               }
-              await delay(5 + safeDelayMs); // Base delay + slider delay for safety
+              await delay(25 + safeDelayMs); // Increased delay for safety (modal check)
             }
           }
         }
       }
       
-      // Additional delay to ensure send is fully processed (optimized)
-      await delay(8 + safeDelayMs); // Base delay + slider delay for safety
+      // Additional delay to ensure send is fully processed (increased for safety)
+      await delay(50 + safeDelayMs); // Increased delay for safety (final send confirmation)
       
       // Only count as sent if modal closed successfully
       const actualSentCount = modalClosed ? selectedCount : 0;
@@ -1221,48 +1163,8 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         message: successMessage
       };
     } else {
-      // Send button not found, go back and close
-      
-      // Back button of check friend modal: <button class="tTyKn DjPBk eKaL7 Bnaur" type="button">…</button>
-      let backButton = null;
-      for (let i = 0; i < 6; i++) {
-        backButton = checkFriendModal.querySelector('button.tTyKn.DjPBk.eKaL7.Bnaur');
-        if (!backButton) {
-          backButton = checkFriendModal.querySelector('button.tTyKn.DjPBk');
-                  }
-        if (!backButton) {
-          backButton = checkFriendModal.querySelector('button.tTyKn');
-        }
-        if (backButton && backButton.offsetParent !== null) {
-          break;
-        }
-        await delay(3);
-      }
-      
-      if (backButton && backButton.offsetParent !== null) {
-        performRealisticClick(backButton);
-        await delay(5);
-      }
-      
-      // Back button of photo view modal: <button type="button" class="xHw7V T0LP0 STlkX" title="Close snap preview and return to camera.">…</button>
-      let photoViewBackButton = null;
-      for (let i = 0; i < 6; i++) {
-        photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX[title*="Close snap preview"]');
-        if (!photoViewBackButton) {
-          photoViewBackButton = document.querySelector('button.xHw7V.T0LP0.STlkX');
-        }
-        if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
-          break;
-        }
-        await delay(3);
-        }
-        
-      if (photoViewBackButton && photoViewBackButton.offsetParent !== null) {
-        performRealisticClick(photoViewBackButton);
-        await delay(5);
-      }
-    
-    return {
+      // Send button not found - return error without going back
+      return {
         success: false,
         sentCount: 0,
         errorCount: 1,
