@@ -9,7 +9,7 @@ const { AUTO_PHOTO_SEND_SCRIPT } = require("./auto-photo-send.js");
 // --- Snapify runtime state (in-memory only; resets on app exit) ---
 let proxyWin = null;
 let friendsWin = null;
-let delayMs = 0;
+let delayMs = 5000;
 let sessionCount = 1;
 let proxyConfigs = {}; // { "1": { raw, proxyRules, username, password }, ... }
 let friendsList = []; // Store friends list to persist across window closes
@@ -1223,7 +1223,7 @@ ipcMain.handle("snapify:get-session-count", async () => sessionCount);
 
 ipcMain.handle("snapify:get-delay", async () => delayMs);
 ipcMain.handle("snapify:set-delay", async (e, ms) => {
-  delayMs = Math.max(0, Math.min(50, Number(ms) || 0));
+  delayMs = Math.max(0, Math.min(60000, Number(ms) || 5000));
   return delayMs;
 });
 

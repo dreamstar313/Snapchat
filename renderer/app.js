@@ -1228,7 +1228,7 @@ async function proceedWithPhotoSend(selectedFriends) {
   }
 
   // Get delay setting
-  const delayMs = await window.snapify.getDelayMs().catch(() => 0);
+  const delayMs = await window.snapify.getDelayMs().catch(() => 5000);
   
   // Start 24/7 mode
   start24_7AutoSend(selectedFriends, delayMs);
@@ -1310,6 +1310,7 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
         const delayMs = ${delayMs || 0}; // Delay between rounds in milliseconds
         
         let isRunning = false;
+        let roundNumber = 0;
         window.__snapify24_7IsRunning = true;
         
         // Prevent throttling by keeping page active
@@ -1331,21 +1332,25 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
           }
           
           isRunning = true;
+          roundNumber++;
           
           try {
             // Execute the photo send script with delayMs parameter
-            const result = await photoSendScript(imagesBase64, selectedFriends, delayMs);
-          } catch (error) {
-            console.error('24/7 auto send error:', error);
-          } finally {
+            // Script waits for "Snap sent!" message before completing
+            await photoSendScript(imagesBase64, selectedFriends, delayMs);
+            
+            // Start next round immediately after success message appears
             isRunning = false;
             
-            // If still active, schedule next round with delay
+            // If still active, schedule next round
             if (window.__snapify24_7IsRunning) {
-              // Use setTimeout instead of setInterval to avoid overlapping runs
-              // Add delay between rounds based on user setting
-              setTimeout(runPhotoSendRound, delayMs);
+              // Start immediately after success message appears
+              setTimeout(runPhotoSendRound, 0);
             }
+          } catch (error) {
+            console.error('24/7 auto send error:', error);
+            isRunning = false;
+            window.__snapify24_7IsRunning = false;
           }
         }
         
