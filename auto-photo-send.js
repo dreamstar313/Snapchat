@@ -958,6 +958,8 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             
             if (sendButton) {
       // Send button exists, click it (button is fixed at modal bottom, no need to scroll)
+      // Record the exact time when send button is clicked
+      const sendButtonClickTime = Date.now();
       performRealisticClick(sendButton);
       await delay(25); // Delay for send button click
       
@@ -1014,63 +1016,143 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       // Only count as sent if modal closed successfully
       const actualSentCount = modalClosed ? selectedCount : 0;
       
-      // Wait for "Snap sent!" success message to appear
+      // Wait for "Snap sent!" success message to appear and then disappear
       // Success message: <div class="tPHQ9 BqyU7"><svg ...</svg><span class="nonIntl">Snap sent!</span></div>
-      let successMessageAppeared = false;
-      if (modalClosed) {
-        // Wait for the success message to appear (max 10 seconds)
-        for (let i = 0; i < 200; i++) {
-          // Look for the success message element with multiple strategies
-          let successDiv = document.querySelector('div.tPHQ9.BqyU7');
-          
-          // Also try finding by text content
-          if (!successDiv) {
-            const allDivs = document.querySelectorAll('div');
-            for (const div of allDivs) {
-              const text = (div.textContent || '').trim().toLowerCase();
-              if (text.includes('snap sent') && div.classList.contains('tPHQ9') && div.classList.contains('BqyU7')) {
-                successDiv = div;
-                break;
-              }
-            }
-          }
-          
-          if (successDiv) {
-            // Check if it contains "Snap sent!" text
-            const span = successDiv.querySelector('span.nonIntl');
-            if (span) {
-              const spanText = (span.textContent || '').trim().toLowerCase();
-              if (spanText.includes('snap sent')) {
-                successMessageAppeared = true;
-                break;
-              }
-            }
-            // Also check if the div itself contains the text
-            const divText = (successDiv.textContent || '').trim().toLowerCase();
-            if (divText.includes('snap sent')) {
-              successMessageAppeared = true;
+      // Helper function to check if success message is visible
+      const isSuccessMessageVisible = () => {
+        // Look for the success message element with multiple strategies
+        let successDiv = document.querySelector('div.tPHQ9.BqyU7');
+        
+        // Also try finding by text content
+        if (!successDiv) {
+          const allDivs = document.querySelectorAll('div');
+          for (const div of allDivs) {
+            const text = (div.textContent || '').trim().toLowerCase();
+            if (text.includes('snap sent') && div.classList.contains('tPHQ9') && div.classList.contains('BqyU7')) {
+              successDiv = div;
               break;
             }
           }
-          
-          // Also check for any element containing "Snap sent!" text
-          const allElements = document.querySelectorAll('*');
-          for (const el of allElements) {
-            const text = (el.textContent || '').trim().toLowerCase();
-            if (text === 'snap sent!' || text === 'snap sent') {
+        }
+        
+        if (successDiv) {
+          // Check if it contains "Snap sent!" text
+          const span = successDiv.querySelector('span.nonIntl');
+          if (span) {
+            const spanText = (span.textContent || '').trim().toLowerCase();
+            if (spanText.includes('snap sent')) {
               // Verify it's visible
-              const style = window.getComputedStyle(el);
-              if (style.display !== 'none' && el.offsetParent !== null && style.opacity !== '0') {
-                successMessageAppeared = true;
-                break;
+              const style = window.getComputedStyle(successDiv);
+              if (style.display !== 'none' && successDiv.offsetParent !== null && style.opacity !== '0') {
+                return true;
               }
             }
           }
-          
-          if (successMessageAppeared) break;
-          
-          await delay(50); // Check every 50ms
+          // Also check if the div itself contains the text
+          const divText = (successDiv.textContent || '').trim().toLowerCase();
+          if (divText.includes('snap sent')) {
+            // Verify it's visible
+            const style = window.getComputedStyle(successDiv);
+            if (style.display !== 'none' && successDiv.offsetParent !== null && style.opacity !== '0') {
+              return true;
+            }
+          }
         }
+        
+        // Also check for any element containing "Snap sent!" text
+        const allElements = document.querySelectorAll('*');
+        for (const el of allElements) {
+          const text = (el.textContent || '').trim().toLowerCase();
+          if (text === 'snap sent!' || text === 'snap sent') {
+            // Verify it's visible
+            const style = window.getComputedStyle(el);
+            if (style.display !== 'none' && el.offsetParent !== null && style.opacity !== '0') {
+              return true;
+            }
+          }
+        }
+        
+        return false;
+      };
+      
+      const maxWaitTime = 20000; // 20 seconds in milliseconds
+      const checkInterval = 50; // Check every 50ms
+      let successMessageAppeared = false;
+      
+      // Helper function to check if 20 seconds have passed using real datetime
+      const hasExceeded20Seconds = () => {
+        const elapsedTime = Date.now() - sendButtonClickTime;
+        return elapsedTime >= maxWaitTime;
+      };
+      
+      if (modalClosed) {
+        // Step 1: Wait for the success message to appear (up to 20 seconds from send button click)
+        // Use real datetime to continuously check elapsed time
+        while (!hasExceeded20Seconds()) {
+          // Calculate elapsed time since send button click using real datetime
+          const elapsedTime = Date.now() - sendButtonClickTime;
+          
+          if (isSuccessMessageVisible()) {
+            successMessageAppeared = true;
+            break;
+          }
+          
+          // If 20 seconds have passed, stop waiting and start new round
+          if (elapsedTime >= maxWaitTime) {
+            break;
+          }
+          
+          // Calculate remaining time to wait
+          const remainingTime = maxWaitTime - elapsedTime;
+          await delay(Math.min(checkInterval, remainingTime));
+        }
+        
+        // Step 2: If success message appeared, wait for it to disappear (but check timeout)
+        if (successMessageAppeared) {
+          // Wait for success message to disappear, but don't exceed 20 seconds total
+          while (isSuccessMessageVisible() && !hasExceeded20Seconds()) {
+            await delay(checkInterval);
+          }
+          // Success message has disappeared or 20 seconds passed, now we can start next round
+        } else {
+          // Success message didn't appear, wait the remaining time to ensure exactly 20 seconds from send button click
+          // Use real datetime to check remaining time
+          while (!hasExceeded20Seconds()) {
+            const elapsedTime = Date.now() - sendButtonClickTime;
+            const remainingTime = maxWaitTime - elapsedTime;
+            if (remainingTime <= 0) {
+              break;
+            }
+            await delay(Math.min(checkInterval, remainingTime));
+          }
+        }
+      } else {
+        // Modal didn't close, but still wait exactly 20 seconds from send button click
+        // Use real datetime to continuously check elapsed time
+        while (!hasExceeded20Seconds()) {
+          const elapsedTime = Date.now() - sendButtonClickTime;
+          const remainingTime = maxWaitTime - elapsedTime;
+          if (remainingTime <= 0) {
+            break;
+          }
+          await delay(Math.min(checkInterval, remainingTime));
+        }
+      }
+      
+      // If 20 seconds have passed, start new round immediately
+      if (hasExceeded20Seconds()) {
+        // Timeout reached - start new round
+        return {
+          success: false,
+          sentCount: actualSentCount,
+          errorCount: notFoundCount,
+          selectedFriends: selectedFriends.length,
+          foundCount: selectedCount,
+          notFoundCount: notFoundCount,
+          alreadySelectedCount: alreadySelectedCount,
+          message: \`Timeout: 20 seconds elapsed. Starting new round.\`,
+          successMessageAppeared: false
+        };
       }
       
       // Show success message after confirming Send button was clicked
