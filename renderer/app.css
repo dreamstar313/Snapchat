@@ -144,6 +144,28 @@ html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-
   text-align: center;
 }
 
+.sentPhotoCountsDisplay{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-left: 12px;
+}
+
+.sentPhotoLabel{
+  color: var(--text-secondary);
+}
+
+.sentPhotoCounts{
+  color: var(--yellow-darker);
+  font-weight: 700;
+}
 
 .btn{
   background: var(--yellow-medium);

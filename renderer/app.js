@@ -42,7 +42,8 @@ let state = {
   tiles: [], // {id, idx, partition, }
   fullscreenId: null,
   webviewPreload: null,
-  loggedWebviews: { count: 0, total: 0, details: [] } // Track logged webview info
+  loggedWebviews: { count: 0, total: 0, details: [] }, // Track logged webview info
+  sentPhotoCounts: {} // Track sent photo count per webview: { webviewId: count }
 };
 
 function el(tag, attrs = {}, children = []) {
@@ -81,9 +82,14 @@ function topbar(){
   ];
   
   const combinedInfo = el("div", { class: "combinedInfo", id: "combinedInfo" }, combinedInfoChildren);
+  
+  // Sent photo counts display for logged-in webviews
+  const sentPhotoCountsDisplay = el("div", { class: "sentPhotoCountsDisplay", id: "sentPhotoCountsDisplay" });
+  updateSentPhotoCountsDisplay();
 
   const buttons = [
     combinedInfo,
+    sentPhotoCountsDisplay,
     el("button", { class: "btn", onclick: checkLoggedWebviews }, ["Refresh Status"]),
     el("button", { class: "btn", onclick: () => window.snapify.openFriendsWindow() }, ["Add Friends"]),
     el("button", { class: "btn", onclick: startAutoPhotoSend }, ["Auto Photo Send"]),
@@ -208,6 +214,11 @@ async function enterMain(){
   state.loggedWebviews.total = tiles.length;
   state.loggedWebviews.count = 0;
   state.loggedWebviews.details = [];
+  // Initialize sent photo counts for all tiles
+  state.sentPhotoCounts = {};
+  tiles.forEach(tile => {
+    state.sentPhotoCounts[tile.id] = 0;
+  });
   render();
   
   // Check logged webviews after delays to allow webviews to load
@@ -232,6 +243,10 @@ function removeTile(id){
   state.loggedWebviews.total = state.tiles.length;
   // Remove from details if exists
   state.loggedWebviews.details = state.loggedWebviews.details.filter(d => d.id !== id);
+  // Remove sent photo count for this webview
+  if (state.sentPhotoCounts[id]) {
+    delete state.sentPhotoCounts[id];
+  }
   // Recalculate count
   state.loggedWebviews.count = state.loggedWebviews.details.filter(d => d.loggedIn).length;
   render();
@@ -577,6 +592,10 @@ async function updateSingleWebviewStatus(webview) {
       title: webviewTitle,
       loggedIn: isLoggedIn
     });
+    // Initialize sent photo count for new webview
+    if (!state.sentPhotoCounts[webviewId]) {
+      state.sentPhotoCounts[webviewId] = 0;
+    }
   }
   
   // Update count based on status change
@@ -631,6 +650,10 @@ async function checkLoggedWebviews() {
       title: webviewTitle,
       loggedIn: isLoggedIn
     });
+    // Initialize sent photo count for new webview
+    if (!state.sentPhotoCounts[webviewId]) {
+      state.sentPhotoCounts[webviewId] = 0;
+    }
   }
 
   updateLoggedDisplay();
@@ -645,6 +668,33 @@ function updateLoggedDisplay() {
   if (loggedCountEl) {
     loggedCountEl.textContent = `${state.loggedWebviews.count || 0}/${state.loggedWebviews.total || 0}`;
   }
+  updateSentPhotoCountsDisplay();
+}
+
+// Update sent photo counts display
+function updateSentPhotoCountsDisplay() {
+  const displayEl = document.getElementById('sentPhotoCountsDisplay');
+  if (!displayEl) {
+    return;
+  }
+  
+  // Get logged-in webviews with their sent photo counts
+  const loggedInDetails = state.loggedWebviews.details.filter(d => d.loggedIn);
+  
+  if (loggedInDetails.length === 0) {
+    displayEl.innerHTML = '';
+    return;
+  }
+  
+  // Create display for each logged-in webview
+  const counts = loggedInDetails.map(detail => {
+    const count = state.sentPhotoCounts[detail.id] || 0;
+    // Replace "Snapchat" with "S" in the title for shorter display
+    const shortTitle = detail.title.replace(/Snapchat/gi, 'S');
+    return `${shortTitle}: ${count}`;
+  }).join(' | ');
+  
+  displayEl.innerHTML = `<span class="sentPhotoLabel">Sent:</span> <span class="sentPhotoCounts">${counts}</span>`;
 }
 
 // Clear all cookies and data from all webviews
@@ -699,6 +749,8 @@ async function clearAllWebviewData() {
     // Reset logged-in status
     state.loggedWebviews.count = 0;
     state.loggedWebviews.details = [];
+    // Reset sent photo counts
+    state.sentPhotoCounts = {};
     updateLoggedDisplay();
     
     showToast('All cookies and data cleared. Webviews reloaded.', 'success');
@@ -1311,7 +1363,32 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
         
         let isRunning = false;
         let roundNumber = 0;
+        let consecutiveFailures = 0; // Track consecutive rate limit failures
+        let backoffDelay = 0; // Current backoff delay in ms
         window.__snapify24_7IsRunning = true;
+        
+        // Precise delay function that ensures actual elapsed time
+        // Fixed: Store timer ID to prevent accumulation
+        const preciseDelay = (ms) => {
+          return new Promise((resolve) => {
+            // Clear any existing timer for this delay
+            if (window.__snapifyPreciseDelayTimer) {
+              clearTimeout(window.__snapifyPreciseDelayTimer);
+            }
+            
+            const startTime = performance.now();
+            const checkDelay = () => {
+              const elapsed = performance.now() - startTime;
+              if (elapsed >= ms) {
+                window.__snapifyPreciseDelayTimer = null;
+                resolve();
+              } else {
+                window.__snapifyPreciseDelayTimer = setTimeout(checkDelay, Math.max(1, ms - elapsed));
+              }
+            };
+            checkDelay();
+          });
+        };
         
         // Prevent throttling by keeping page active
         // Use requestAnimationFrame to keep the page active even when scrolled out of viewport
@@ -1319,6 +1396,8 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
           if (!window.__snapify24_7IsRunning) return;
           requestAnimationFrame(() => {
             if (window.__snapify24_7IsRunning) {
+              // Clear previous timeout to prevent timer accumulation
+              if (window.__snapifyRafId) clearTimeout(window.__snapifyRafId);
               window.__snapifyRafId = setTimeout(keepPageActive, 100);
             }
           });
@@ -1336,21 +1415,54 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
           
           try {
             // Execute the photo send script with delayMs parameter
-            // Script waits for "Snap sent!" message before completing
-            await photoSendScript(imagesBase64, selectedFriends, delayMs);
+            // Script waits for modal to close after clicking send, then returns immediately
+            // Next round starts immediately after modal closes (no waiting for success message)
+            const result = await photoSendScript(imagesBase64, selectedFriends, delayMs);
             
-            // Start next round immediately after success message appears
+            // Check if rate limited (modal didn't close within timeout)
+            const isRateLimited = result && !result.success && result.rateLimited;
+            
+            if (isRateLimited) {
+              // Rate limit detected - increment failure count
+              consecutiveFailures++;
+              // Exponential backoff: 1s, 2s, 4s, 8s, 16s (max 16s)
+              backoffDelay = Math.min(1000 * Math.pow(2, consecutiveFailures - 1), 16000);
+              console.log(\`Rate limit detected. Waiting \${backoffDelay}ms before retry (failure #\${consecutiveFailures})\`);
+            } else {
+              // Success - reset backoff
+              if (result && result.success && result.sentCount) {
+                window.__snapifySentPhotoCount = (window.__snapifySentPhotoCount || 0) + result.sentCount;
+              }
+              consecutiveFailures = 0;
+              backoffDelay = 1000; // 1 second delay after round completes
+            }
+            
+            // Start next round after backoff delay (if any)
             isRunning = false;
             
-            // If still active, schedule next round
-            if (window.__snapify24_7IsRunning) {
-              // Start immediately after success message appears
-              setTimeout(runPhotoSendRound, 0);
+            // If still active, wait for precise delay then start next round
+            if (window.__snapify24_7IsRunning && backoffDelay > 0) {
+              await preciseDelay(backoffDelay);
+              if (window.__snapify24_7IsRunning) {
+                runPhotoSendRound();
+              }
+            } else if (window.__snapify24_7IsRunning) {
+              runPhotoSendRound();
             }
           } catch (error) {
             console.error('24/7 auto send error:', error);
+            // Treat errors as rate limits
+            consecutiveFailures++;
+            backoffDelay = Math.min(1000 * Math.pow(2, consecutiveFailures - 1), 16000);
             isRunning = false;
-            window.__snapify24_7IsRunning = false;
+            if (window.__snapify24_7IsRunning && backoffDelay > 0) {
+              await preciseDelay(backoffDelay);
+              if (window.__snapify24_7IsRunning) {
+                runPhotoSendRound();
+              }
+            } else if (window.__snapify24_7IsRunning) {
+              runPhotoSendRound();
+            }
           }
         }
         
@@ -1362,13 +1474,71 @@ async function start24_7AutoSend(selectedFriends, delayMs) {
   // Inject script into each webview
   for (const wv of loggedInWebviews) {
     try {
+      const webviewId = wv.getAttribute('data-id');
+      // Initialize sent photo count for this webview
+      if (!state.sentPhotoCounts[webviewId]) {
+        state.sentPhotoCounts[webviewId] = 0;
+      }
       await wv.executeJavaScript(perWebview24_7Script);
     } catch (error) {
       console.error(`Failed to start 24/7 in webview ${wv.getAttribute('data-id')}:`, error);
     }
   }
   
+  // Start polling for sent photo counts
+  startSentPhotoCountPolling();
+  
   showToast(`24/7 auto send started in ${loggedInWebviews.length} webview(s). Each webview runs independently.`, 'success');
+}
+
+// Poll webviews for sent photo counts
+let sentPhotoCountPollInterval = null;
+function startSentPhotoCountPolling() {
+  // Clear existing interval if any
+  if (sentPhotoCountPollInterval) {
+    clearInterval(sentPhotoCountPollInterval);
+  }
+  
+  // Poll every 2 seconds
+  sentPhotoCountPollInterval = setInterval(async () => {
+    if (!autoSend24_7.isActive || state.stage !== "main") {
+      if (sentPhotoCountPollInterval) {
+        clearInterval(sentPhotoCountPollInterval);
+        sentPhotoCountPollInterval = null;
+      }
+      return;
+    }
+    
+    const allWebviews = Array.from(document.querySelectorAll('webview[data-id]'));
+    for (const wv of allWebviews) {
+      const webviewId = wv.getAttribute('data-id');
+      if (!webviewId) continue;
+      
+      try {
+        // Get sent photo count from webview
+        const count = await wv.executeJavaScript(`
+          (function() {
+            return window.__snapifySentPhotoCount || 0;
+          })();
+        `).catch(() => 0);
+        
+        // Update state if count changed
+        if (state.sentPhotoCounts[webviewId] !== count) {
+          state.sentPhotoCounts[webviewId] = count;
+          updateSentPhotoCountsDisplay();
+        }
+      } catch (error) {
+        // Ignore errors (webview might not be ready)
+      }
+    }
+  }, 2000);
+}
+
+function stopSentPhotoCountPolling() {
+  if (sentPhotoCountPollInterval) {
+    clearInterval(sentPhotoCountPollInterval);
+    sentPhotoCountPollInterval = null;
+  }
 }
 
 // Stop 24/7 auto send
@@ -1380,6 +1550,9 @@ async function stop24_7AutoSend() {
     clearInterval(autoSend24_7.intervalId);
     autoSend24_7.intervalId = null;
   }
+  
+  // Stop polling for sent photo counts
+  stopSentPhotoCountPolling();
   
   autoSend24_7.isActive = false;
   autoSend24_7.isSending = false;
@@ -1400,6 +1573,11 @@ async function stop24_7AutoSend() {
       if (window.__snapifyRafId) {
         clearTimeout(window.__snapifyRafId);
         window.__snapifyRafId = null;
+      }
+      // Clean up precise delay timer
+      if (window.__snapifyPreciseDelayTimer) {
+        clearTimeout(window.__snapifyPreciseDelayTimer);
+        window.__snapifyPreciseDelayTimer = null;
       }
     })();
   `;

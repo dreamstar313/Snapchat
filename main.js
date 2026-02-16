@@ -18,6 +18,11 @@ let friendsList = []; // Store friends list to persist across window closes
 // Allow <webview>
 app.commandLine.appendSwitch("enable-features", "WebViewTag");
 
+// VPS optimizations: prevent throttling when session is disconnected
+app.commandLine.appendSwitch("disable-background-timer-throttling");
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+
 // Chrome-like User-Agent to bypass Snapchat's browser detection
 const CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
@@ -30,6 +35,7 @@ function createWindow() {
     backgroundColor: "#000000",
     frame: false,
     titleBarStyle: 'hidden',
+    show: true, // Keep visible but can minimize
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -62,15 +68,16 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
+  
+  // Show window after load (optional - comment out for true headless)
+  win.once('ready-to-show', () => {
+    win.show();
+    win.focus();
+  });
 }
 
 app.whenReady().then(async () => {
   createWindow();
-  
-  // Focus window when it's ready to ensure webviews are active
-  win.once('ready-to-show', () => {
-    win.focus();
-  });
 
   // Set up User-Agent spoofing for all webview partitions
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {

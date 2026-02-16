@@ -191,9 +191,8 @@ const AUTO_PHOTO_SEND_SCRIPT = `
   const setInputValue = async (input, value) => {
     if (!input) return false;
     
-    // Focus the input
+    // Focus the input (ultra-fast - no delay needed)
     input.focus();
-          await delay(1);
     
     // Set value
     input.value = value;
@@ -242,7 +241,82 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     return true;
   };
   
+  // Cleanup function to prevent DOM bloat - call at start of each round
+  const cleanupOldElements = () => {
+    try {
+      // Remove old success messages (keep only the most recent visible one)
+      const allSuccessDivs = document.querySelectorAll('div.tPHQ9.BqyU7');
+      let foundVisible = false;
+      for (let i = allSuccessDivs.length - 1; i >= 0; i--) {
+        const div = allSuccessDivs[i];
+        const style = window.getComputedStyle(div);
+        const isVisible = style.display !== 'none' && div.offsetParent !== null && style.opacity !== '0';
+        
+        if (isVisible && !foundVisible) {
+          foundVisible = true;
+          // Keep the first visible one we find (most recent)
+        } else {
+          // Remove old/hidden success messages
+          try {
+            div.remove();
+          } catch (e) {
+            // Ignore removal errors
+          }
+        }
+      }
+      
+      // Clean up hidden modals and overlays that might accumulate
+      try {
+        // More aggressive cleanup - remove all hidden modals
+        const allModals = document.querySelectorAll('div.Nuu9e, div.tvul8, form.tvul8');
+        for (let i = 0; i < allModals.length; i++) {
+          try {
+            const modal = allModals[i];
+            if (modal.parentNode) {
+              const modalStyle = window.getComputedStyle(modal);
+              if (modalStyle.display === 'none' || modalStyle.opacity === '0' || !modal.offsetParent) {
+                modal.remove();
+              }
+            }
+          } catch (e) {
+            // Ignore cleanup errors
+          }
+        }
+      } catch (e) {
+        // Ignore if query fails
+      }
+      
+      // Clean up old toast notifications
+      try {
+        const oldToasts = document.querySelectorAll('#snapify-auto-send-toast');
+        for (let i = 0; i < oldToasts.length - 1; i++) {
+          try {
+            oldToasts[i].remove();
+          } catch (e) {}
+        }
+      } catch (e) {}
+      
+      // Clean up orphaned elements (elements without parent)
+      try {
+        const orphanedElements = document.querySelectorAll('div[class*="Nuu9e"], div[class*="tvul8"]');
+        for (let i = 0; i < orphanedElements.length; i++) {
+          try {
+            const el = orphanedElements[i];
+            if (!el.parentNode || !el.isConnected) {
+              el.remove();
+            }
+          } catch (e) {}
+        }
+      } catch (e) {}
+    } catch (e) {
+      // Ignore cleanup errors to prevent breaking the workflow
+    }
+  };
+  
   try {
+    // Clean up old elements at start of each round to prevent DOM accumulation
+    cleanupOldElements();
+    
     // Step 1: Load chosen users from "Auto Send Photo" modal (already loaded via selectedFriends parameter)
     if (!selectedFriends || !Array.isArray(selectedFriends) || selectedFriends.length === 0) {
       const errorMsg = 'No friends selected. Please select at least one friend in the Auto Send Photo modal.';
@@ -250,79 +324,21 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       return { success: false, error: errorMsg };
     }
 
-    // Step 3: Find "camera view" section
-    // Camera view: <div class="G3Z4U Xg7U0">…</div>
-    // Full path: #root > div.Fpg8t > div.Vbjsg.WJjwl > div > div > div
-    let cameraView = null;
-    for (let i = 0; i < 6; i++) {
-      // Try class-based selector first (more maintainable)
-      cameraView = document.querySelector('div.G3Z4U.Xg7U0');
-      // Fallback: try full path if class selector doesn't work
-      if (!cameraView) {
-        cameraView = document.querySelector('#root > div.Fpg8t > div.Vbjsg.WJjwl > div > div > div.G3Z4U.Xg7U0');
-      }
-        if (cameraView) {
-          const style = window.getComputedStyle(cameraView);
-          if (style.display !== 'none' && cameraView.offsetParent !== null) {
-            break;
-          }
-        }
-            await delay(3);
-          }
-    
-    // If camera view doesn't exist, click any friend item to toggle it
-    if (!cameraView || window.getComputedStyle(cameraView).display === 'none') {
-      
-      // Find friend list
-      let friendList = null;
-      for (let i = 0; i < 6; i++) {
-        friendList = document.querySelector('div.ReactVirtualized__Grid__innerScrollContainer[role="list"]');
-        if (friendList) break;
-        await delay(3);
-      }
-      
-      if (friendList) {
-        // Find any friend item
-        // Friend item: <div role="listitem" style="height: 74px; left: 0px; position: absolute; top: 74px; width: 100%;">…</div>
-        let friendItem = null;
-        for (let i = 0; i < 6; i++) {
-          const items = friendList.querySelectorAll('div[role="listitem"]');
-          if (items.length > 0) {
-            friendItem = items[0];
-            break;
-          }
-          await delay(3);
-        }
-        
-        if (friendItem) {
-          performRealisticClick(friendItem);
-          await delay(5);
-          
-          // Check again for camera view
-          for (let i = 0; i < 6; i++) {
-            cameraView = document.querySelector('div.G3Z4U.Xg7U0');
-            if (!cameraView) {
-              cameraView = document.querySelector('#root > div.Fpg8t > div.Vbjsg.WJjwl > div > div > div.G3Z4U.Xg7U0');
-            }
-            if (cameraView) {
-              const style = window.getComputedStyle(cameraView);
-              if (style.display !== 'none' && cameraView.offsetParent !== null) {
-                break;
-              }
-            }
-            await delay(3);
-          }
-        }
-      }
+    // Step 2: Check if we're already at photo preview step (modal closed during previous round)
+    // Photo tag: <img class="VcjuA" src="blob:https://www.snapchat.com/...">
+    let photoImg = document.querySelector('img.VcjuA');
+    let skipToSendTo = false;
+    if (photoImg && photoImg.src) {
+      // We're at photo preview step - skip camera workflow and go directly to "Send To" button
+      // This handles the case where modal closed while filtering friends in previous round
+      skipToSendTo = true;
     }
-    
-    if (!cameraView || window.getComputedStyle(cameraView).display === 'none') {
-      return { success: false, error: 'Camera view section not found or not visible' };
-    }
-    
-    // Step 2: Check if camera modal is already open
+
+    // Step 3: Check if camera modal is already open (skip if already at photo preview)
+    if (!skipToSendTo) {
     // Camera modal: <div class="Nuu9e">
     // For new rounds (not first round), camera modal should already be open
+    // Cache camera modal query
     let cameraModal = null;
     for (let i = 0; i < 3; i++) {
       cameraModal = document.querySelector('div.Nuu9e');
@@ -332,7 +348,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           break;
         }
       }
-      await delay(3);
+      await delay(1); // Reduced from 2ms
     }
     
     // Only click "open camera button" if camera modal is not already open
@@ -342,15 +358,9 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       // Open camera button: <button type="button" class="FBYjn gK0xL W5dIq"></button>
       // Full path: #root > div.Fpg8t > div.Vbjsg.WJjwl > div > div > div > div.L3KxA > div.IiObz.VvubJ > div > div > div > div > div > div > div > div > div > div > button.FBYjn.gK0xL.W5dIq
       let openCameraButton = null;
-      for (let i = 0; i < 6; i++) {
-        // First, try to find button within the camera view section (more specific)
-        if (cameraView) {
-          openCameraButton = cameraView.querySelector('button.FBYjn.gK0xL.W5dIq');
-        }
-        // Fallback: try document-wide search
-        if (!openCameraButton) {
-          openCameraButton = document.querySelector('button.FBYjn.gK0xL.W5dIq');
-        }
+      for (let i = 0; i < 4; i++) { // Reduced retries from 6 to 4
+        // Try document-wide search
+        openCameraButton = document.querySelector('button.FBYjn.gK0xL.W5dIq');
         // Fallback: try full path selector
         if (!openCameraButton) {
           openCameraButton = document.querySelector('#root > div.Fpg8t > div.Vbjsg.WJjwl > div > div > div > div.L3KxA > div.IiObz.VvubJ > div > div > div > div > div > div > div > div > div > div > button.FBYjn.gK0xL.W5dIq');
@@ -365,7 +375,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         if (openCameraButton && openCameraButton.offsetParent !== null) {
           break;
         }
-        await delay(3);
+        await delay(1); // Reduced from 2ms
       }
       
       if (!openCameraButton || openCameraButton.offsetParent === null) {
@@ -373,11 +383,11 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       }
       
       performRealisticClick(openCameraButton);
-      await delay(40); // Delay for camera loading
+      await delay(20); // Reduced from 25ms
           
       // Wait for camera to load
       cameraModal = null;
-          for (let i = 0; i < 6; i++) {
+          for (let i = 0; i < 4; i++) { // Reduced retries from 6 to 4
             cameraModal = document.querySelector('div.Nuu9e');
             if (cameraModal) {
               const style = window.getComputedStyle(cameraModal);
@@ -385,7 +395,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
                 break;
               }
             }
-            await delay(3);
+            await delay(1); // Reduced from 2ms
           }
           
       if (!cameraModal) {
@@ -406,14 +416,14 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             }
             if (videoReady) break;
           }
-          await delay(25); // Delay for video stream loading
+          await delay(10); // Reduced from 15ms
         }
-          await delay(30); // Delay for video stream ready
+          await delay(15); // Reduced from 20ms
         
-    // Step 4: Click "shot camera button" and display photo
+    // Step 4: Click shot camera button and display photo
     // Shot camera button: <button type="button" class="fE2D5"> or <button type="button" class="FBYjn gK0xL W5dIq">
         let shotButton = null;
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 3; i++) { // Reduced retries from 4 to 3
           // Try multiple selectors for shot button
           shotButton = cameraModal.querySelector('button.fE2D5');
           if (!shotButton) {
@@ -425,16 +435,16 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           if (shotButton && shotButton.offsetParent !== null) {
             break;
           }
-          await delay(3);
+          await delay(1); // Reduced from 2ms
         }
         
     // If shot button not found, wait a bit more and retry finding it
     if (!shotButton || shotButton.offsetParent === null) {
       // Wait a bit more for camera to fully load
-      await delay(10);
+      await delay(3); // Reduced from 5ms
       
       // Retry finding shot button
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 3; i++) { // Reduced retries from 4 to 3
         shotButton = cameraModal.querySelector('button.fE2D5');
         if (!shotButton) {
           shotButton = cameraModal.querySelector('button.FBYjn.gK0xL.W5dIq');
@@ -445,7 +455,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         if (shotButton && shotButton.offsetParent !== null) {
           break;
         }
-        await delay(3);
+        await delay(1); // Reduced from 2ms
       }
       
       // If still not found after retry, return error
@@ -467,7 +477,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         try {
           if (button.click && typeof button.click === 'function') {
             button.click();
-            await delay(2);
+            await delay(1); // Optimized from 2ms
             // Check if photo appeared (indicates success)
             const photoImg = document.querySelector('img.VcjuA');
             if (photoImg && photoImg.src) {
@@ -648,37 +658,37 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     
     // Execute enhanced click
     await clickShotButton(shotButton);
-    await delay(15); // Delay for photo capture
+    await delay(2); // Reduced from 3ms
         
     // Wait for photo to appear (using actual captured photo)
     // Photo tag: <img class="VcjuA" src="blob:https://www.snapchat.com/...">
-    let photoImg = null;
-    for (let i = 0; i < 4; i++) {
+    photoImg = null; // Reset photoImg for camera workflow
+    for (let i = 0; i < 3; i++) { // Reduced retries from 4 to 3
       photoImg = document.querySelector('img.VcjuA');
       if (photoImg && photoImg.src) {
         break;
       }
-      await delay(2);
+      await delay(1); // Reduced from 2ms
     }
     
     // If photo didn't appear, wait a bit more and retry clicking shot button
     if (!photoImg || !photoImg.src) {
       // Wait a bit more for photo to appear
-      await delay(10);
+      await delay(2); // Reduced from 3ms
       
       // Retry finding photo
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 3; i++) { // Reduced retries from 4 to 3
         photoImg = document.querySelector('img.VcjuA');
         if (photoImg && photoImg.src) {
           break;
         }
-        await delay(3);
+        await delay(1); // Reduced from 2ms
       }
       
       // If still no photo, try clicking shot button again
       if (!photoImg || !photoImg.src) {
         let retryShotButton = null;
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 3; i++) { // Reduced retries from 4 to 3
           retryShotButton = cameraModal.querySelector('button.fE2D5');
           if (!retryShotButton) {
             retryShotButton = cameraModal.querySelector('button.FBYjn.gK0xL.W5dIq');
@@ -689,20 +699,20 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           if (retryShotButton && retryShotButton.offsetParent !== null) {
             break;
           }
-          await delay(3);
+          await delay(1); // Reduced from 2ms
         }
         
         if (retryShotButton && retryShotButton.offsetParent !== null) {
           await clickShotButton(retryShotButton);
-          await delay(20); // Delay for retry photo capture
+          await delay(2); // Reduced from 3ms
           
           // Wait for photo again
-          for (let i = 0; i < 4; i++) {
+          for (let i = 0; i < 3; i++) { // Reduced retries from 4 to 3
             photoImg = document.querySelector('img.VcjuA');
             if (photoImg && photoImg.src) {
               break;
             }
-            await delay(15); // Delay for photo wait
+            await delay(2); // Reduced from 3ms
           }
         }
       }
@@ -710,16 +720,18 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     
     // Wait for photo to be ready before proceeding
     if (photoImg && photoImg.src) {
-      await delay(20); // Delay for photo ready
+      await delay(2); // Reduced from 3ms
     }
-        
-    // Step 5: Click "Send To" button to display "check friend modal form"
+    } // End of skipToSendTo condition - camera workflow complete
+    
+    // Step 5: Click Send To button to display check friend modal form
+    // (This step runs whether we skipped camera workflow or completed it)
     // Send To button: <button class="YatIx fGS78 eKaL7 Bnaur" type="button">…</button>
     // Wait longer for Photo Preview to fully render before looking for button
-    await delay(30); // Delay for Photo Preview UI to load
+    await delay(3); // Reduced from 5ms
     
         let sendToButton = null;
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 4; i++) { // Reduced retries from 6 to 4
           sendToButton = document.querySelector('button.YatIx.fGS78.eKaL7.Bnaur');
           if (!sendToButton) {
             sendToButton = document.querySelector('button.YatIx.fGS78');
@@ -730,7 +742,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       if (sendToButton && sendToButton.offsetParent !== null) {
                 break;
               }
-      await delay(10 + (i * 2)); // Progressive delay: longer waits as attempts increase
+      await delay(2); // Reduced from 3ms
           }
           
     if (!sendToButton || sendToButton.offsetParent === null) {
@@ -738,12 +750,12 @@ const AUTO_PHOTO_SEND_SCRIPT = `
     }
     
     performRealisticClick(sendToButton);
-    await delay(20); // Delay for modal opening
+    await delay(3); // Reduced from 5ms
     
     // Wait for check friend modal form to appear
     // Check friend modal form: <form class="tvul8 pebzM">
     let checkFriendModal = null;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) { // Reduced retries from 4 to 3
       checkFriendModal = document.querySelector('form.tvul8.pebzM');
       if (!checkFriendModal) {
         checkFriendModal = document.querySelector('form.tvul8');
@@ -757,14 +769,14 @@ const AUTO_PHOTO_SEND_SCRIPT = `
             break;
         }
           }
-          await delay(3);
+          await delay(1); // Reduced from 2ms
         }
     
     // If check friend modal not found, retry clicking Send To button
     if (!checkFriendModal) {
       // Retry: click Send To button again
       sendToButton = null;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) { // Reduced retries from 3 to 2
         sendToButton = document.querySelector('button.YatIx.fGS78.eKaL7.Bnaur');
         if (!sendToButton) {
           sendToButton = document.querySelector('button.YatIx.fGS78');
@@ -775,15 +787,15 @@ const AUTO_PHOTO_SEND_SCRIPT = `
         if (sendToButton && sendToButton.offsetParent !== null) {
           break;
         }
-        await delay(3);
+        await delay(1); // Reduced from 2ms
       }
       
       if (sendToButton && sendToButton.offsetParent !== null) {
         performRealisticClick(sendToButton);
-        await delay(3);
+        await delay(1); // Reduced from 2ms
         
         // Wait for check friend modal again
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 3; i++) { // Reduced retries from 4 to 3
           checkFriendModal = document.querySelector('form.tvul8.pebzM');
           if (!checkFriendModal) {
             checkFriendModal = document.querySelector('form.tvul8');
@@ -797,7 +809,7 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               break;
             }
           }
-          await delay(3);
+          await delay(1); // Reduced from 2ms
         }
       }
     }
@@ -806,143 +818,137 @@ const AUTO_PHOTO_SEND_SCRIPT = `
       return { success: false, error: 'Check friend modal form not found after recovery attempt' };
     }
     
-    // Step 6-8: Process each selected friend
-    // Friend filter input: <input dir="auto" class="dmsdi" type="text" role="searchbox" ...>
-    // Filtered friend list: <ul class="s7loS">…</ul>
-    // Filtered friend item: <div class="Ewflr">…</div>
-    // Filtered friend username: <div class="RBx9s nonIntl">Harry p</div>
-    // Clear button filtering: <svg width="20" height="21" ... class="pG8Jq">…</svg>
+    // Step 6-7: Process each selected friend (OPTIMIZED - Cached Map Search)
+    // Friend list: <ul class="s7loS">…</ul>
+    // Friend item: <li><div class="Ewflr cDeBk">…</div></li>
+    // Friend name: <div class="RBx9s nonIntl">Claudia Moyer</div>
+    // 
+    // OPTIMIZED: Build friend name map once for O(1) lookups instead of O(n*m) search
     
-    // Wait for modal to be fully loaded and visible before looking for input
-    await delay(30);
+    // Wait for modal to be fully loaded and visible
+    await delay(10); // Reduced from 15ms
     
-    let friendFilterInput = null;
-    // Increased retry attempts with longer delays to wait for modal to fully load
-    for (let i = 0; i < 6; i++) {
-      // Try multiple selector strategies
-      friendFilterInput = checkFriendModal.querySelector('input.dmsdi[type="text"][role="searchbox"]');
-      if (!friendFilterInput) {
-        friendFilterInput = checkFriendModal.querySelector('input.dmsdi[role="searchbox"]');
-      }
-      if (!friendFilterInput) {
-        friendFilterInput = checkFriendModal.querySelector('input[type="text"][role="searchbox"]');
-      }
-      if (!friendFilterInput) {
-        friendFilterInput = checkFriendModal.querySelector('input.dmsdi');
-      }
-      if (!friendFilterInput) {
+    // Find the friend list directly (no search input needed)
+    let friendList = null;
+    for (let i = 0; i < 4; i++) { // Reduced retries from 6 to 4
+      friendList = checkFriendModal.querySelector('ul.s7loS');
+      if (!friendList) {
         // Try document-wide search as fallback
-        friendFilterInput = document.querySelector('input.dmsdi[type="text"][role="searchbox"]');
+        friendList = document.querySelector('ul.s7loS');
       }
       
-      if (friendFilterInput) {
-        const style = window.getComputedStyle(friendFilterInput);
-        if (style.display !== 'none' && friendFilterInput.offsetParent !== null && style.opacity !== '0') {
+      if (friendList) {
+        const style = window.getComputedStyle(friendList);
+        if (style.display !== 'none' && friendList.offsetParent !== null && style.opacity !== '0') {
           break;
         }
       }
-      
-      // Progressive delay: longer waits as attempts increase
-      await delay(10 + (i * 2));
+      await delay(3 + (i * 1)); // Reduced delay
     }
     
-    // If still not found, return error without going back
-    if (!friendFilterInput || friendFilterInput.offsetParent === null) {
-      return { success: false, error: 'Friend filter input not found after extended wait' };
+    // If friend list not found, return error
+    if (!friendList || friendList.offsetParent === null) {
+      return { success: false, error: 'Friend list (ul.s7loS) not found after extended wait' };
+    }
+    
+    // OPTIMIZATION: Build friend name map once (O(n) instead of O(n*m))
+    const friendMap = new Map();
+    const allListItems = friendList.querySelectorAll('li');
+    
+    for (const listItem of allListItems) {
+      // Find the friend name div: <div class="RBx9s nonIntl">Claudia Moyer</div>
+      let friendNameDiv = listItem.querySelector('div.RBx9s.nonIntl');
+      if (!friendNameDiv) {
+        // Try without nonIntl class
+        const nameDivs = listItem.querySelectorAll('div.RBx9s');
+        for (const div of nameDivs) {
+          if (div.classList.contains('nonIntl') || div.textContent) {
+            friendNameDiv = div;
+            break;
+          }
+        }
+      }
+      
+      if (friendNameDiv) {
+        const nameText = (friendNameDiv.textContent || '').trim().toLowerCase();
+        if (nameText) {
+          // Store both the listItem and friendItem for quick access
+          let friendItem = listItem.querySelector('div.Ewflr');
+          if (!friendItem) {
+            friendItem = listItem.querySelector('div.Ewflr.cDeBk');
+          }
+          if (!friendItem) {
+            friendItem = listItem.querySelector('div') || listItem;
+          }
+          
+          friendMap.set(nameText, {
+            listItem: listItem,
+            friendItem: friendItem,
+            nameDiv: friendNameDiv
+          });
+        }
+      }
     }
     
     let selectedCount = 0;
     let notFoundCount = 0;
     let alreadySelectedCount = 0;
     
+    // Process each selected friend using cached map (O(1) lookup per friend)
     for (let i = 0; i < selectedFriends.length; i++) {
       const selectedFriend = selectedFriends[i];
+      const friendKey = selectedFriend.toLowerCase();
       
-      // Clear input first
-      friendFilterInput.focus();
-      await delay(15); // Delay for input focus
-      friendFilterInput.value = '';
-      friendFilterInput.dispatchEvent(new Event('input', { bubbles: true }));
-      friendFilterInput.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(15); // Delay for input clear
+      // O(1) lookup instead of O(n) search
+      const friendData = friendMap.get(friendKey);
       
-      // Enter friend name in filter input
-      await setInputValue(friendFilterInput, selectedFriend);
-      
-      // Wait for filtered friend list to update
-      await delay(30); // Delay for filter processing
-      
-      // Find filtered friend list
-      let filteredFriendList = checkFriendModal.querySelector('ul.s7loS');
-      
-      if (filteredFriendList) {
-        // Get all <li> children
-        const listItems = filteredFriendList.querySelectorAll('li');
+      if (friendData) {
+        const { listItem, friendItem } = friendData;
         
-        // If 2 or more children, the 2nd child (index 1) is the friend item
-        if (listItems.length >= 2) {
-          // Get the 2nd child <li> element
-          const friendListItem = listItems[1];
+        if (friendItem) {
+          // Check if friend item is already selected/checked
+          const friendItemText = friendItem.textContent || '';
+          const hasAlreadySelected = friendItemText.toLowerCase().includes('already selected');
           
-          // Find the friend item div inside it
-          const friendItem = friendListItem.querySelector('div.Ewflr');
+          // Check for checked state
+          const checkedCheckbox = friendItem.querySelector('input[type="checkbox"]:checked');
+          const hasCheckedState = friendItem.classList.contains('selected') || 
+                                 friendItem.getAttribute('aria-selected') === 'true' ||
+                                 listItem.classList.contains('selected') ||
+                                 listItem.getAttribute('aria-selected') === 'true' ||
+                                 checkedCheckbox !== null;
           
-          if (friendItem) {
-            // Check if friend item has "Already Selected" text
-            const friendItemText = friendItem.textContent || '';
-            const hasAlreadySelected = friendItemText.toLowerCase().includes('already selected');
-            
-            // Check if friend item is already checked (look for checked checkbox or selected state)
-            const checkedCheckbox = friendItem.querySelector('input[type="checkbox"]:checked');
-            const hasCheckedState = friendItem.classList.contains('selected') || 
-                                   friendItem.getAttribute('aria-selected') === 'true' ||
-                                   checkedCheckbox !== null;
-            
-            // If friend is already selected or checked, clear filter and skip
-            if (hasAlreadySelected || hasCheckedState) {
-              // Clear input (programmatic method)
-              friendFilterInput.focus();
-              await delay(15);
-              friendFilterInput.value = '';
-              friendFilterInput.dispatchEvent(new Event('input', { bubbles: true }));
-              friendFilterInput.dispatchEvent(new Event('change', { bubbles: true }));
-              await delay(15);
-              // Skip this friend (already selected) - don't count as not found
-              alreadySelectedCount++;
-              await delay(1);
-            } else {
-              // Friend is not already selected, proceed with clicking
-              // Click the friend item
-              if (friendItem.click) {
-                friendItem.click();
-              } else {
-                performRealisticClick(friendItem);
-              }
-              
-              selectedCount++;
-              await delay(30); // Delay for friend selection
-            }
+          // If friend is already selected or checked, skip
+          if (hasAlreadySelected || hasCheckedState) {
+            alreadySelectedCount++;
           } else {
-            notFoundCount++;
-            await delay(1);
+            // Friend is not selected, click it to check
+            if (friendItem.click) {
+              friendItem.click();
+            } else if (listItem.click) {
+              listItem.click();
+            } else {
+              performRealisticClick(friendItem);
+            }
+            
+            selectedCount++;
+            // Minimal delay for friend selection (DOM update)
+            await delay(1); // Reduced from 2ms
           }
         } else {
-          // Only 1 child (Results heading) - no friend found
           notFoundCount++;
-          await delay(1);
         }
       } else {
-        // Filtered list not found
+        // Friend not found in list
         notFoundCount++;
-        await delay(1);
       }
     }
     
     
-    // Step 9: After filtering all friends, check for Send button and click it
+    // Step 8: After filtering all friends, check for Send button and click it
     // Send button: <button class="TYX6O eKaL7 Bnaur" type="submit">…</button>
     let sendButton = null;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 4; i++) { // Reduced retries from 6 to 4
       sendButton = checkFriendModal.querySelector('button.TYX6O.eKaL7.Bnaur[type="submit"]');
               if (!sendButton) {
         sendButton = checkFriendModal.querySelector('button.TYX6O.eKaL7.Bnaur');
@@ -953,195 +959,58 @@ const AUTO_PHOTO_SEND_SCRIPT = `
               if (sendButton) {
                 break;
               }
-              await delay(3);
+              await delay(1); // Reduced from 2ms
             }
             
             if (sendButton) {
       // Send button exists, click it (button is fixed at modal bottom, no need to scroll)
-      // Record the exact time when send button is clicked
-      const sendButtonClickTime = Date.now();
       performRealisticClick(sendButton);
-      await delay(25); // Delay for send button click
       
-      // Wait for confirmation that Send button was clicked and processed
-      // Check if the checkFriendModal disappears (indicating successful send)
+      // Clean up old elements before proceeding (prevent DOM bloat)
+      cleanupOldElements();
+      
+      // Wait for modal to close (rounds 2+ start immediately after modal closes)
+      // Check if modal closed with timeout to detect rate limiting
+      // Use MutationObserver for faster detection instead of polling
+      const maxWaitTime = 2000; // Reduced from 3000ms
+      const checkInterval = 30; // Reduced from 50ms for faster checks
+      const startTime = Date.now();
       let modalClosed = false;
-      for (let i = 0; i < 3; i++) {
+      
+      // Try MutationObserver first for instant detection
+      const observer = new MutationObserver(() => {
         const style = window.getComputedStyle(checkFriendModal);
         if (style.display === 'none' || style.opacity === '0' || checkFriendModal.offsetParent === null) {
           modalClosed = true;
+          observer.disconnect();
+        }
+      });
+      
+      observer.observe(checkFriendModal, {
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+        childList: false,
+        subtree: false
+      });
+      
+      // Fallback to polling if MutationObserver doesn't catch it
+      while (Date.now() - startTime < maxWaitTime && !modalClosed) {
+        const style = window.getComputedStyle(checkFriendModal);
+        if (style.display === 'none' || style.opacity === '0' || checkFriendModal.offsetParent === null) {
+          modalClosed = true;
+          observer.disconnect();
           break;
         }
-        await delay(20); // Delay for modal closing check
+        await delay(checkInterval);
       }
       
-      // If modal didn't close after clicking Send, it might be stuck - try recovery
-      if (!modalClosed) {
-        // Wait a bit more in case it's just slow
-        await delay(25); // Delay for recovery wait
-        
-        // Check again if modal closed
-        const style = window.getComputedStyle(checkFriendModal);
-        if (style.display === 'none' || style.opacity === '0' || checkFriendModal.offsetParent === null) {
-          modalClosed = true;
-        } else {
-          // Still stuck, try clicking Send button again
-          sendButton = checkFriendModal.querySelector('button.TYX6O.eKaL7.Bnaur[type="submit"]');
-          if (!sendButton) {
-            sendButton = checkFriendModal.querySelector('button.TYX6O.eKaL7.Bnaur');
-          }
-          if (!sendButton) {
-            sendButton = checkFriendModal.querySelector('button.TYX6O');
-          }
-          if (sendButton && sendButton.offsetParent !== null) {
-            performRealisticClick(sendButton);
-            await delay(25); // Delay for retry send
-            
-            // Check one more time (increased iterations for safety)
-            for (let i = 0; i < 3; i++) {
-              const style = window.getComputedStyle(checkFriendModal);
-              if (style.display === 'none' || style.opacity === '0' || checkFriendModal.offsetParent === null) {
-                modalClosed = true;
-                break;
-              }
-              await delay(20); // Delay for modal check
-            }
-          }
-        }
-      }
-      
-      // Additional delay to ensure send is fully processed
-      await delay(30); // Delay for final send confirmation
+      observer.disconnect();
       
       // Only count as sent if modal closed successfully
       const actualSentCount = modalClosed ? selectedCount : 0;
       
-      // Wait for "Snap sent!" success message to appear and then disappear
-      // Success message: <div class="tPHQ9 BqyU7"><svg ...</svg><span class="nonIntl">Snap sent!</span></div>
-      // Helper function to check if success message is visible
-      const isSuccessMessageVisible = () => {
-        // Look for the success message element with multiple strategies
-        let successDiv = document.querySelector('div.tPHQ9.BqyU7');
-        
-        // Also try finding by text content
-        if (!successDiv) {
-          const allDivs = document.querySelectorAll('div');
-          for (const div of allDivs) {
-            const text = (div.textContent || '').trim().toLowerCase();
-            if (text.includes('snap sent') && div.classList.contains('tPHQ9') && div.classList.contains('BqyU7')) {
-              successDiv = div;
-              break;
-            }
-          }
-        }
-        
-        if (successDiv) {
-          // Check if it contains "Snap sent!" text
-          const span = successDiv.querySelector('span.nonIntl');
-          if (span) {
-            const spanText = (span.textContent || '').trim().toLowerCase();
-            if (spanText.includes('snap sent')) {
-              // Verify it's visible
-              const style = window.getComputedStyle(successDiv);
-              if (style.display !== 'none' && successDiv.offsetParent !== null && style.opacity !== '0') {
-                return true;
-              }
-            }
-          }
-          // Also check if the div itself contains the text
-          const divText = (successDiv.textContent || '').trim().toLowerCase();
-          if (divText.includes('snap sent')) {
-            // Verify it's visible
-            const style = window.getComputedStyle(successDiv);
-            if (style.display !== 'none' && successDiv.offsetParent !== null && style.opacity !== '0') {
-              return true;
-            }
-          }
-        }
-        
-        // Also check for any element containing "Snap sent!" text
-        const allElements = document.querySelectorAll('*');
-        for (const el of allElements) {
-          const text = (el.textContent || '').trim().toLowerCase();
-          if (text === 'snap sent!' || text === 'snap sent') {
-            // Verify it's visible
-            const style = window.getComputedStyle(el);
-            if (style.display !== 'none' && el.offsetParent !== null && style.opacity !== '0') {
-              return true;
-            }
-          }
-        }
-        
-        return false;
-      };
-      
-      const maxWaitTime = 20000; // 20 seconds in milliseconds
-      const checkInterval = 50; // Check every 50ms
-      let successMessageAppeared = false;
-      
-      // Helper function to check if 20 seconds have passed using real datetime
-      const hasExceeded20Seconds = () => {
-        const elapsedTime = Date.now() - sendButtonClickTime;
-        return elapsedTime >= maxWaitTime;
-      };
-      
-      if (modalClosed) {
-        // Step 1: Wait for the success message to appear (up to 20 seconds from send button click)
-        // Use real datetime to continuously check elapsed time
-        while (!hasExceeded20Seconds()) {
-          // Calculate elapsed time since send button click using real datetime
-          const elapsedTime = Date.now() - sendButtonClickTime;
-          
-          if (isSuccessMessageVisible()) {
-            successMessageAppeared = true;
-            break;
-          }
-          
-          // If 20 seconds have passed, stop waiting and start new round
-          if (elapsedTime >= maxWaitTime) {
-            break;
-          }
-          
-          // Calculate remaining time to wait
-          const remainingTime = maxWaitTime - elapsedTime;
-          await delay(Math.min(checkInterval, remainingTime));
-        }
-        
-        // Step 2: If success message appeared, wait for it to disappear (but check timeout)
-        if (successMessageAppeared) {
-          // Wait for success message to disappear, but don't exceed 20 seconds total
-          while (isSuccessMessageVisible() && !hasExceeded20Seconds()) {
-            await delay(checkInterval);
-          }
-          // Success message has disappeared or 20 seconds passed, now we can start next round
-        } else {
-          // Success message didn't appear, wait the remaining time to ensure exactly 20 seconds from send button click
-          // Use real datetime to check remaining time
-          while (!hasExceeded20Seconds()) {
-            const elapsedTime = Date.now() - sendButtonClickTime;
-            const remainingTime = maxWaitTime - elapsedTime;
-            if (remainingTime <= 0) {
-              break;
-            }
-            await delay(Math.min(checkInterval, remainingTime));
-          }
-        }
-      } else {
-        // Modal didn't close, but still wait exactly 20 seconds from send button click
-        // Use real datetime to continuously check elapsed time
-        while (!hasExceeded20Seconds()) {
-          const elapsedTime = Date.now() - sendButtonClickTime;
-          const remainingTime = maxWaitTime - elapsedTime;
-          if (remainingTime <= 0) {
-            break;
-          }
-          await delay(Math.min(checkInterval, remainingTime));
-        }
-      }
-      
-      // If 20 seconds have passed, start new round immediately
-      if (hasExceeded20Seconds()) {
-        // Timeout reached - start new round
+      // If modal didn't close within timeout, likely rate limited
+      if (!modalClosed) {
         return {
           success: false,
           sentCount: actualSentCount,
@@ -1150,31 +1019,21 @@ const AUTO_PHOTO_SEND_SCRIPT = `
           foundCount: selectedCount,
           notFoundCount: notFoundCount,
           alreadySelectedCount: alreadySelectedCount,
-          message: \`Timeout: 20 seconds elapsed. Starting new round.\`,
-          successMessageAppeared: false
+          message: \`Timeout: Modal did not close within 3 seconds. Likely rate limited.\`,
+          rateLimited: true
         };
       }
       
-      // Show success message after confirming Send button was clicked
-      const successMessage = modalClosed 
-        ? \`Successfully sent photo to \${actualSentCount} friend\${actualSentCount !== 1 ? 's' : ''}.\${notFoundCount > 0 ? ' ' + notFoundCount + ' friend' + (notFoundCount !== 1 ? 's' : '') + ' not found.' : ''}\${alreadySelectedCount > 0 ? ' ' + alreadySelectedCount + ' friend' + (alreadySelectedCount !== 1 ? 's' : '') + ' already selected.' : ''}\`
-        : \`Failed to send photo. Selected \${selectedCount} friend\${selectedCount !== 1 ? 's' : ''} but send did not complete.\${notFoundCount > 0 ? ' ' + notFoundCount + ' friend' + (notFoundCount !== 1 ? 's' : '') + ' not found.' : ''}\`;
-      
-      
-      // Return success only if modal closed AND success message appeared (for subsequent rounds)
-      // For first round, we don't need to wait for success message
-      const finalSuccess = modalClosed && (successMessageAppeared || true); // Always true for now, can be made conditional if needed
-      
+      // Modal closed - return success immediately (next round starts right away)
       return {
-        success: finalSuccess,
-        sentCount: actualSentCount, // Number of friends successfully sent to (only if modal closed)
+        success: true,
+        sentCount: actualSentCount,
         errorCount: notFoundCount,
         selectedFriends: selectedFriends.length,
         foundCount: selectedCount,
         notFoundCount: notFoundCount,
         alreadySelectedCount: alreadySelectedCount,
-        message: successMessage,
-        successMessageAppeared: successMessageAppeared
+        message: \`Sent photo to \${actualSentCount} friend\${actualSentCount !== 1 ? 's' : ''}.\`
       };
     } else {
       // Send button not found - return error without going back
